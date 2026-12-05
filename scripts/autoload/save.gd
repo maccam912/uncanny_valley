@@ -112,9 +112,17 @@ func _restore(parsed: Dictionary) -> void:
 	# crack to the current board; keep all earned coins and invitations.
 	if data.erase("extra_seals_broken") and int(parsed.extra_seals_broken) > 0:
 		precrack_next()
+	# Older saves kept a date, or a date and a shared three-board bucket.
+	# They cannot identify which board in that bucket was the claim. Keep
+	# eligible rewards available and anchor spent rewards at this save.
+	var cleared := cleared_count()
+	var old_bucket := cleared / 3 if cleared < 20 else 7 + (cleared - 20) / 3
+	var current_old_stamp := "%s@%d" % [today(), old_bucket]
 	for key in ["login_last", "wheel_last"]:
-		if data[key] == today():
+		if data[key] == today() or data[key] == current_old_stamp:
 			data[key] = ritual_stamp()
+		elif not String(data[key]).contains("#"):
+			data[key] = ""
 
 
 func flush_matches() -> void:
@@ -211,6 +219,9 @@ func record_win(n: int, stars: int, score: int) -> void:
 		data.precracked_level = 0
 	if not is_cleared(n):
 		data.cleared.append(n)
+		if n == 20:
+			# The seven-day login calendar changes into its first offering.
+			data.login_last = ""
 	data.stars[str(n)] = maxi(stars_for(n), stars)
 	data.best[str(n)] = maxi(int(data.best.get(str(n), 0)), score)
 	data.best_score = maxi(int(data.best_score), score)
@@ -320,12 +331,21 @@ func today() -> String:
 
 
 func ritual_stamp() -> String:
-	# Three new clears make a valley day. Real return visits still count,
-	# and the first offering is available when the calendar turns at W3.
-	var cleared := cleared_count()
-	var day := cleared / 3 if cleared < 20 else 7 + (cleared - 20) / 3
-	return "%s@%d" % [today(), day]
+	return "%s#%d" % [today(), cleared_count()]
+
+
+func ritual_boards_left(last: String) -> int:
+	if last.get_slice("#", 0) != today():
+		return 0
+	return clampi(3 - (cleared_count() - int(last.get_slice("#", 1))), 0, 3)
 
 
 func ritual_ready(last: String) -> bool:
-	return data.ending == "" and last != ritual_stamp()
+	return data.ending == "" and ritual_boards_left(last) == 0
+
+
+func ritual_wait_text(last: String) -> String:
+	var left := ritual_boards_left(last)
+	if cleared_count() + left > Levels.COUNT:
+		return "Come back tomorrow."
+	return "Clear %d more %s or come back tomorrow." % [left, "new board" if left == 1 else "new boards"]

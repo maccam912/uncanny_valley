@@ -57,6 +57,13 @@ func _process(delta: float) -> void:
 func _draw() -> void:
 	var half := cell / 2.0
 	var r := Rect2(-half, -half, cell, cell)
+	if state == "selected" or state == "hint_glow":
+		var color := UI.GOLD if state == "selected" else UI.MINT
+		for corner in [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1)]:
+			var at: Vector2 = corner * half * 0.89
+			var points := PackedVector2Array([at - Vector2(corner.x, 0) * cell * 0.16, at, at - Vector2(0, corner.y) * cell * 0.16])
+			draw_polyline(points, UI.PLUM, cell * 0.075, true)
+			draw_polyline(points, color, cell * 0.037, true)
 	if shadow_dir != Vector2.ZERO:
 		var sh := Art.tex("effects/shadows/tile")
 		if sh != null:
@@ -66,7 +73,7 @@ func _draw() -> void:
 		if fc != null:
 			draw_texture_rect(fc, r, false, Color(1, 1, 1, 0.8))
 		var rt := Art.real_tile(kind)
-		if rt != null:
+		if rt != null and special == S.NONE:
 			draw_texture_rect(rt, r.grow(-cell * 0.04), false)
 			return
 	if special == S.ORB:
@@ -87,15 +94,25 @@ func _draw() -> void:
 		var pulse := 0.5 + 0.5 * sin(alive * 5.0 + phase)
 		draw_circle(Vector2.ZERO, half * (0.86 + 0.06 * pulse), Color(1.0, 0.55, 0.85, 0.28 + 0.18 * pulse))
 		draw_arc(Vector2.ZERO, half * (0.9 + 0.05 * pulse), 0, TAU, 40, Color(1.0, 0.85, 0.4, 0.9), 4.0, true)
+	if special in [S.WISP, S.BOMB]:
+		var body_rect := r
+		if special == S.WISP:
+			body_rect.position.y += 0.025 * cell * sin(alive * 4.0 + phase)
+		var path := "board/specials/wisp" if special == S.WISP else "board/specials/cauldron"
+		draw_texture_rect(Art.tex(path), body_rect, false)
+		# Keep the original symbol legible for color matching and crystal balls.
+		tile_rect = Rect2(half * 0.04, half * 0.04, cell * 0.46, cell * 0.46)
+		draw_circle(tile_rect.get_center(), tile_rect.size.x * 0.49, UI.PLUM)
+		draw_circle(tile_rect.get_center(), tile_rect.size.x * 0.43, UI.CREAM)
 	var tex: Texture2D
 	if kind == Board.EYE and blink > 0.0:
-		tex = Art.tile(kind, "blink" if blink > 0.09 else "half_blink")
+		tex = Art.tile(kind, "blink" if blink > 0.09 else "half_blink", world)
 	elif stuck and kind == Board.CANDLE:
-		tex = Art.tile(kind, "stuck_seal")
+		tex = Art.tile(kind, "stuck_seal", world)
 	elif kind == Board.EYE and eye_target != Vector2.INF:
-		tex = Art.tile(kind, "tracking_base")
+		tex = Art.tile(kind, "tracking_base", world)
 	else:
-		tex = Art.tile(kind, state)
+		tex = Art.tile(kind, state, world)
 	if tex != null:
 		if checker > 0.0:
 			draw_rect(tile_rect.grow(-cell * 0.08), Color.BLACK)
@@ -107,9 +124,9 @@ func _draw() -> void:
 				3: draw_texture_rect(tex, tile_rect, false, Color.WHITE, true)
 				_: draw_texture_rect(tex, tile_rect, false)
 	if kind == Board.EYE and eye_target != Vector2.INF and blink <= 0.0 and checker <= 0.0:
-		var iris := Art.tex("board/tiles/eye/tracking_iris")
+		var iris := Art.tile(kind, "tracking_iris", world)
 		var look := (eye_target - global_position)
-		var off := look.normalized() * minf(look.length() * 0.08, cell * 0.12) if look.length() > 1.0 else Vector2.ZERO
+		var off := look.normalized() * minf(look.length() * 0.08, tile_rect.size.x * 0.12) if look.length() > 1.0 else Vector2.ZERO
 		if iris != null:
 			draw_texture_rect(iris, Rect2(tile_rect.position + off, tile_rect.size), false)
 	if special == S.LINE_H or special == S.LINE_V:

@@ -3,7 +3,7 @@
 A cute occult match-3 that is really a demon in disguise. Every level you clear breaks one of the
 seals holding it in; the last level asks you to put them back.
 
-> **Content warning:** this game contains horror, disturbing imagery and psychological themes.
+> **Content warning:** this game contains body horror, disturbing imagery and psychological themes.
 > It isn't meant for children.
 
 Built with Godot 4.7 (GL Compatibility, portrait).
@@ -20,9 +20,15 @@ godot --path .                 # play on desktop
 python3 tools/run_tests.py     # rules, balance and boot checks (headless)
 ```
 
+## Playing the boards
+
+Four in a line lights a Lantern. A T or L brews a Cauldron, a 2×2 square makes a Wisp, and five in a line makes a Crystal Ball. Tap a power-up to fire it where it sits, swipe it onto a neighbor to move and fire it, or swipe two power-ups together to combine them. The pause menu includes a power-up guide.
+
+The level card tells you what to work on. Some boards ask you to melt wax on specific squares, trace runes in order, make or fire power-ups, or trigger cascades.
+
 ## Story playtesting (spoilers)
 
-- A new valley day arrives every three **new** boards or on the next local date. At World 3 the calendar turns into offerings. Replaying a board doesn't advance it.
+- After taking a spin or claiming a daily reward, the next one becomes available after three **new** board clears or on the next local date. The two rewards keep their own counts. At World 3 the calendar turns into offerings. Replaying a board doesn't advance either reward.
 - A late piggy can precrack the current board, but never a world finale. The player still plays that board; its seal doesn't break twice. Level 50 should end at 10 seals and level 60 at 0.
 - On level 34, try playing with no moves. In World 6, leave a playable board alone for 24 seconds. Watch the score and moves separately: Nibs can make matches, but can't open the seal without your swap.
 - In the finale, stillness counts only while the game is in the foreground. A call or lock pauses the minute; a touch in the game starts it over. A physical flip continues to track orientation; a manual flip does not.

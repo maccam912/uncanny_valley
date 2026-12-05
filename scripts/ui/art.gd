@@ -4,6 +4,9 @@ extends RefCounted
 ## missing or renamed file shows up in one place.
 
 const KIND_DIRS := ["candle", "moon", "skull", "eye", "bat", "potion"]
+# Each kind loses its sticker disguise at its own pace, in KIND_DIRS order.
+const WARPED_FROM := [3, 2, 4, 4, 3, 4]
+const FLESH_FROM := [5, 6, 5, 6, 6, 5]
 const NIBS_DIRS := ["", "world_01_sticker", "world_02_plush", "world_03_vinyl", "world_04_skin", "world_05_seams", "world_06_mask"]
 const MAPS := ["w01_sleepy_valley", "w02_lantern_marsh", "w03_vinyl_fair", "w04_watcher_terraces", "w05_torn_valley", "w06_under_the_board"]
 
@@ -21,11 +24,22 @@ static func tex(path: String) -> Texture2D:
 	return t
 
 
-static func tile(kind: int, state := "idle") -> Texture2D:
+static func tile_path(kind: int, state: String, world: int) -> String:
+	var skin := ""
+	if world >= FLESH_FROM[kind]:
+		skin = "flesh"
+	elif world >= WARPED_FROM[kind]:
+		skin = "warped"
+	if skin != "":
+		state = skin if state in ["idle", "selected", "hint_glow", "pop"] else skin + "_" + state
+	return "board/tiles/%s/%s" % [KIND_DIRS[kind], state]
+
+
+static func tile(kind: int, state := "idle", world := 1) -> Texture2D:
 	if kind < 0 or kind >= KIND_DIRS.size():
 		return null
-	var t := tex("board/tiles/%s/%s" % [KIND_DIRS[kind], state])
-	return t if t != null else tex("board/tiles/%s/idle" % KIND_DIRS[kind])
+	var t := tex(tile_path(kind, state, world))
+	return t if t != null else tex(tile_path(kind, "idle", world))
 
 
 static func real_tile(kind: int) -> Texture2D:
@@ -86,14 +100,19 @@ static func get_font(kind := "body_bold") -> Font:
 # yields between batches so loading the card itself doesn't hitch.
 static func board_cues(world: int, hand: bool) -> Array[String]:
 	var paths: Array[String] = []
-	for kind in KIND_DIRS:
-		for state in ["selected", "hint_glow", "pop"]:
-			paths.append("board/tiles/%s/%s" % [kind, state])
+	for kind in KIND_DIRS.size():
+		var states := ["idle"] if world >= WARPED_FROM[kind] else ["selected", "hint_glow", "pop"]
+		if kind == Board.EYE:
+			states.append_array(["blink", "half_blink", "tracking_base", "tracking_iris"])
+		if kind == Board.CANDLE and world >= 2:
+			states.append("stuck_seal")
+		for state in states:
+			paths.append(tile_path(kind, state, world))
 	for part in ["pop", "cascade", "glint", "confetti_coral", "confetti_violet", "comet"]:
 		paths.append("effects/particles/" + part)
 	if world >= 2:
 		paths.append("effects/particles/" + ("baby_tooth" if world < 4 else "adult_tooth"))
-	for part in ["lantern_idle", "lantern_firing", "crystal_ball_idle", "crystal_ball_firing"]:
+	for part in ["lantern_idle", "lantern_firing", "crystal_ball_idle", "crystal_ball_firing", "wisp", "cauldron"]:
 		paths.append("board/specials/" + part)
 	if hand:
 		for frame in ["01_open", "02_reach", "03_curl", "04_claw", "05_closed"]:

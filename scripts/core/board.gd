@@ -14,12 +14,12 @@ const BAT := 4
 const POTION := 5
 const KIND_NAMES := ["candle", "moon", "skull", "eye", "bat", "potion"]
 
-enum Special { NONE, LINE_H, LINE_V, BOMB, ORB, HAND }
+enum Special { NONE, LINE_H, LINE_V, BOMB, ORB, HAND, WISP }
 
 const BOOSTERS := {"Lantern": Special.LINE_V, "Crystal Ball": Special.ORB, "Cauldron": Special.BOMB}
 
 const TILE_POINTS := 20
-const CREATE_POINTS := {Special.LINE_H: 60, Special.LINE_V: 60, Special.BOMB: 90, Special.ORB: 150, Special.HAND: 60}
+const CREATE_POINTS := {Special.LINE_H: 60, Special.LINE_V: 60, Special.BOMB: 90, Special.ORB: 150, Special.HAND: 60, Special.WISP: 60}
 
 
 class Tile:
@@ -62,6 +62,8 @@ var letters_collected: Array[String] = []
 var seals_broken := 0
 var specials_made := 0
 var biggest_combo := 0
+var wisp_priorities: Array[Vector2i] = []  # Unfinished board objectives supplied by the session.
+var wisp_rune_path: Array[Vector2i] = []  # The first is lit. Later runes light on successive waves.
 
 
 func _init(p_width := 8, p_height := 8, seed_value := 1, p_mask: Array = []) -> void:
@@ -213,6 +215,13 @@ func _kinds_that_would_match(p: Vector2i) -> Array:
 	var d1 := kind_at(p + Vector2i(0, 1))
 	if d1 >= 0 and d1 == kind_at(p + Vector2i(0, 2)):
 		avoid.append(d1)
+	for dx in [-1, 1]:
+		var k := kind_at(p + Vector2i(dx, 0))
+		if k < 0:
+			continue
+		for dy in [-1, 1]:
+			if k == kind_at(p + Vector2i(0, dy)) and k == kind_at(p + Vector2i(dx, dy)):
+				avoid.append(k)
 	return avoid
 
 
@@ -246,24 +255,18 @@ func set_tile(p: Vector2i, kind: int, special := Special.NONE) -> Tile:
 func place_booster(booster: String) -> bool:
 	if not BOOSTERS.has(booster):
 		return false
-	# Put it on a tile the player can already use in a match on the opening board.
-	for move in find_moves():
-		var a: Vector2i = move.a
-		var b: Vector2i = move.b
-		_raw_swap(a, b)
-		var tile: Tile = null
-		for destination in [a, b]:
-			var candidate := tile_at(destination)
-			if _would_match_at(destination) and candidate.special == Special.NONE and not candidate.real:
-				tile = candidate
-				break
-		_raw_swap(a, b)
-		if tile != null:
-			tile.special = BOOSTERS[booster]
-			if tile.special == Special.ORB:
-				tile.kind = -1
-			return true
-	return false
+	var candidates: Array[Tile] = []
+	for p in cells():
+		var tile := tile_at(p)
+		if tile != null and tile.special == Special.NONE and not tile.stuck and not tile.real:
+			candidates.append(tile)
+	if candidates.is_empty():
+		return false
+	var tile := candidates[rng.randi_range(0, candidates.size() - 1)]
+	tile.special = BOOSTERS[booster]
+	if tile.special == Special.ORB:
+		tile.kind = -1
+	return true
 
 
 # ---------------------------------------------------------------- matching
@@ -299,6 +302,14 @@ func find_matches() -> Array:
 						run_cells.append(Vector2i(x, i))
 					runs.append({"cells": run_cells, "horizontal": false, "kind": k})
 			y = end
+	# Squares participate in the same overlap grouping as runs. A single
+	# joined shape earns one power-up, including during a refill.
+	for y in height - 1:
+		for x in width - 1:
+			var k := kind_at(Vector2i(x, y))
+			if k >= 0 and kind_at(Vector2i(x + 1, y)) == k and kind_at(Vector2i(x, y + 1)) == k and kind_at(Vector2i(x + 1, y + 1)) == k:
+				var square := [Vector2i(x, y), Vector2i(x + 1, y), Vector2i(x, y + 1), Vector2i(x + 1, y + 1)]
+				runs.append({"cells": square, "square": true, "kind": k})
 	# Union runs that share a cell (L and T shapes).
 	var groups := []
 	for run in runs:
@@ -352,8 +363,12 @@ func special_for_group(group: Dictionary) -> int:
 	var longest := 0
 	var has_h := false
 	var has_v := false
+	var has_square := false
 	var long_horizontal := false
 	for run in group.runs:
+		if run.get("square", false):
+			has_square = true
+			continue
 		var n: int = run.cells.size()
 		if n > longest:
 			longest = n
@@ -371,6 +386,8 @@ func special_for_group(group: Dictionary) -> int:
 			return Special.HAND
 		# A horizontal four makes a lantern that shines down its column.
 		return Special.LINE_V if long_horizontal else Special.LINE_H
+	if has_square:
+		return Special.WISP
 	return Special.NONE
 
 
@@ -398,14 +415,22 @@ func _would_match_at(p: Vector2i) -> bool:
 	while kind_at(Vector2i(p.x, i)) == k:
 		v += 1
 		i += 1
-	return v >= 3
+	if v >= 3:
+		return true
+	for dx in [-1, 1]:
+		if kind_at(p + Vector2i(dx, 0)) != k:
+			continue
+		for dy in [-1, 1]:
+			if kind_at(p + Vector2i(0, dy)) == k and kind_at(p + Vector2i(dx, dy)) == k:
+				return true
+	return false
 
 
 func can_swap(a: Vector2i, b: Vector2i) -> String:
-	## "" when the swap is allowed to be attempted, otherwise a reason.
+	## A repeated coordinate means a tap on a power-up.
 	if not active(a) or not active(b):
 		return "outside"
-	if absi(a.x - b.x) + absi(a.y - b.y) != 1:
+	if a != b and absi(a.x - b.x) + absi(a.y - b.y) != 1:
 		return "not_adjacent"
 	var ta := tile_at(a)
 	var tb := tile_at(b)
@@ -413,6 +438,8 @@ func can_swap(a: Vector2i, b: Vector2i) -> String:
 		return "empty"
 	if ta.stuck or tb.stuck:
 		return "stuck"
+	if a == b and ta.special == Special.NONE:
+		return "not_adjacent"
 	return ""
 
 
@@ -422,20 +449,16 @@ func _raw_swap(a: Vector2i, b: Vector2i) -> void:
 	grid[b.x][b.y] = t
 
 
-func _is_special_swap(ta: Tile, tb: Tile) -> bool:
-	if ta.special == Special.ORB or tb.special == Special.ORB:
-		return true
-	return ta.special != Special.NONE and tb.special != Special.NONE
-
-
 func move_value(a: Vector2i, b: Vector2i) -> int:
 	## 0 if the swap does nothing, otherwise a rough size of what it would clear.
 	if can_swap(a, b) != "":
 		return 0
 	var ta := tile_at(a)
 	var tb := tile_at(b)
-	if _is_special_swap(ta, tb):
-		return 20
+	if ta.special != Special.NONE or tb.special != Special.NONE:
+		if a != b and ta.special != Special.NONE and tb.special != Special.NONE:
+			return 40
+		return 16
 	_raw_swap(a, b)
 	var value := 0
 	for p in [a, b]:
@@ -473,9 +496,19 @@ func move_kinds(a: Vector2i, b: Vector2i) -> Array:
 
 
 func find_moves() -> Array:
-	## Every useful swap as {a, b, value}, best first.
+	## Useful swaps and taps on isolated power-ups as {a, b, value}, best first.
 	var moves := []
 	for p in cells():
+		var t := tile_at(p)
+		if t != null and t.special != Special.NONE and not t.stuck:
+			# A power-up surrounded by seals or holes can still be tapped.
+			var isolated := true
+			for offset in [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]:
+				if can_swap(p, p + offset) == "":
+					isolated = false
+					break
+			if isolated:
+				moves.append({"a": p, "b": p, "value": move_value(p, p)})
 		for d in [Vector2i(1, 0), Vector2i(0, 1)]:
 			var q: Vector2i = p + d
 			var v := move_value(p, q)
@@ -495,15 +528,18 @@ func swap(a: Vector2i, b: Vector2i, wild_hand_roll := -1.0) -> Dictionary:
 		return {"ok": false, "reason": reason, "steps": [], "score": 0}
 	var ta := tile_at(a)
 	var tb := tile_at(b)
-	_raw_swap(a, b)
-	var forced := []
-	if _is_special_swap(ta, tb):
-		forced = _special_swap_activations(b, a, ta, tb)
-	elif find_matches().is_empty():
-		_raw_swap(a, b)
-		return {"ok": false, "reason": "no_match", "steps": [], "score": 0}
 	if wild_hand_roll >= 0.0:
 		_wild_roll_override = wild_hand_roll
+	_raw_swap(a, b)
+	var forced := []
+	if a == b:
+		forced.append(_activation_for(a, ta))
+	elif ta.special != Special.NONE or tb.special != Special.NONE:
+		forced = _special_swap_activations(b, a, ta, tb)
+	elif not _would_match_at(a) and not _would_match_at(b):
+		_raw_swap(a, b)
+		_wild_roll_override = -1.0
+		return {"ok": false, "reason": "no_match", "steps": [], "score": 0}
 	var steps := _resolve([a, b], forced)
 	_wild_roll_override = -1.0
 	var total := 0
@@ -525,7 +561,7 @@ func _special_swap_activations(target: Vector2i, other: Vector2i, moved: Tile, s
 		for p in cells():
 			if tile_at(p) != null:
 				all_cells.append(p)
-		acts.append({"pos": target, "special": Special.ORB, "kind": -1, "cells": all_cells, "combo": "orb_orb", "consume": [target, other]})
+		acts.append({"pos": target, "special": Special.ORB, "kind": -1, "cells": all_cells, "combo": "orb_orb", "pair": [s1, s2], "consume": [target, other]})
 		return acts
 	if s1 == Special.ORB or s2 == Special.ORB:
 		var orb_pos := target if s1 == Special.ORB else other
@@ -550,39 +586,40 @@ func _special_swap_activations(target: Vector2i, other: Vector2i, moved: Tile, s
 				else:
 					t.special = make
 				converted.append(p)
-		acts.append({"pos": orb_pos, "special": Special.ORB, "kind": k, "cells": [orb_pos], "combo": "orb_convert", "converted": converted, "make": make, "consume": [orb_pos]})
+		acts.append({"pos": orb_pos, "special": Special.ORB, "kind": k, "cells": [orb_pos], "combo": "orb_convert", "pair": [s1, s2], "converted": converted, "make": make, "consume": [orb_pos]})
 		for p in converted:
 			acts.append(_activation_for(p, tile_at(p)))
 		return acts
+	if s1 == Special.NONE:
+		return [_activation_for(other, stayed)]
+	if s2 == Special.NONE:
+		return [_activation_for(target, moved)]
 	# Two non-orb specials.
 	var pair := [s1, s2]
+	if Special.WISP in pair:
+		var carry := s2 if s1 == Special.WISP else s1
+		var act := _wisp_activation(target, carry, other)
+		act.kind = moved.kind if s1 == Special.WISP else stayed.kind
+		act["pair"] = pair
+		act["consume"] = [target, other]
+		return [act]
 	var area: Array[Vector2i] = []
 	var combo := ""
-	var lines := 0
-	for s in pair:
-		if s == Special.LINE_H or s == Special.LINE_V or s == Special.HAND:
-			lines += 1
-	var bombs := 0
-	for s in pair:
-		if s == Special.BOMB:
-			bombs += 1
-	if lines == 2:
-		combo = "cross"
-		for p in cells():
-			if p.x == target.x or p.y == target.y:
-				area.append(p)
-	elif bombs == 2:
+	if s1 == Special.BOMB and s2 == Special.BOMB:
 		combo = "big_bomb"
 		for p in cells():
 			if absi(p.x - target.x) <= 2 and absi(p.y - target.y) <= 2:
 				area.append(p)
-	else:
+	elif Special.BOMB in pair:
 		combo = "wide_cross"
 		for p in cells():
 			if absi(p.x - target.x) <= 1 or absi(p.y - target.y) <= 1:
 				area.append(p)
-	moved.special = Special.NONE
-	stayed.special = Special.NONE
+	else:
+		combo = "cross"
+		for p in cells():
+			if p.x == target.x or p.y == target.y:
+				area.append(p)
 	acts.append({"pos": target, "special": s1, "kind": moved.kind, "cells": area, "combo": combo, "pair": pair, "consume": [target, other]})
 	return acts
 
@@ -591,14 +628,10 @@ func _activation_for(p: Vector2i, t: Tile) -> Dictionary:
 	var area: Array[Vector2i] = []
 	var act := {"pos": p, "special": t.special, "kind": t.kind, "cells": area, "combo": ""}
 	match t.special:
-		Special.LINE_H:
-			for x in width:
-				if active(Vector2i(x, p.y)):
-					area.append(Vector2i(x, p.y))
-		Special.LINE_V:
-			for y in height:
-				if active(Vector2i(p.x, y)):
-					area.append(Vector2i(p.x, y))
+		Special.WISP:
+			return _wisp_activation(p)
+		Special.LINE_H, Special.LINE_V, Special.BOMB:
+			area.assign(_blast_cells(p, t.special))
 		Special.HAND:
 			var row := p.y
 			var roll := _wild_roll_override if _wild_roll_override >= 0.0 else rng.randf()
@@ -606,17 +639,9 @@ func _activation_for(p: Vector2i, t: Tile) -> Dictionary:
 				row = rng.randi_range(0, height - 1)
 				act["wild"] = true
 			act["row"] = row
-			for x in width:
-				if active(Vector2i(x, row)):
-					area.append(Vector2i(x, row))
+			area.assign(_blast_cells(Vector2i(p.x, row), Special.LINE_H))
 			if not area.has(p):
 				area.append(p)
-		Special.BOMB:
-			for dx in range(-1, 2):
-				for dy in range(-1, 2):
-					var q := p + Vector2i(dx, dy)
-					if active(q):
-						area.append(q)
 		Special.ORB:
 			# Caught in a blast: takes the most common colour with it.
 			var best := -1
@@ -632,6 +657,80 @@ func _activation_for(p: Vector2i, t: Tile) -> Dictionary:
 				if kind_at(q) == best:
 					area.append(q)
 	return act
+
+
+func _blast_cells(center: Vector2i, special: int) -> Array[Vector2i]:
+	var area: Array[Vector2i] = []
+	match special:
+		Special.LINE_H, Special.HAND:
+			for x in width:
+				if active(Vector2i(x, center.y)):
+					area.append(Vector2i(x, center.y))
+		Special.LINE_V:
+			for y in height:
+				if active(Vector2i(center.x, y)):
+					area.append(Vector2i(center.x, y))
+		Special.BOMB:
+			for dx in range(-1, 2):
+				for dy in range(-1, 2):
+					var q := center + Vector2i(dx, dy)
+					if active(q):
+						area.append(q)
+		Special.WISP:
+			for offset in [Vector2i.ZERO, Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+				var q: Vector2i = center + offset
+				if active(q):
+					area.append(q)
+	return area
+
+
+func _wisp_activation(origin: Vector2i, carry := Special.NONE, partner := Vector2i(-1, -1)) -> Dictionary:
+	var hits := _blast_cells(origin, Special.WISP)
+	if active(partner) and not hits.has(partner):
+		hits.append(partner)
+	var targets: Array[Vector2i] = []
+	var combo := ""
+	match carry:
+		Special.WISP: combo = "wisp_swarm"
+		Special.BOMB: combo = "wisp_bomb"
+		Special.LINE_H, Special.LINE_V, Special.HAND: combo = "wisp_line"
+	for i in (3 if carry == Special.WISP else 1):
+		var target := _wisp_target(origin, hits)
+		if target.x < 0:
+			break
+		targets.append(target)
+		hits.append(target)
+		for q in _blast_cells(target, carry):
+			if not hits.has(q):
+				hits.append(q)
+	for q in hits:
+		wisp_priorities.erase(q)
+	return {"pos": origin, "special": Special.WISP, "kind": kind_at(origin), "cells": hits,
+			"targets": targets, "carry": carry, "combo": combo}
+
+
+func _wisp_target(origin: Vector2i, hits: Array[Vector2i]) -> Vector2i:
+	# Give unfinished goals first pick, then charmed or stuck pieces. For
+	# equal candidates prefer a flight away from the burst at takeoff.
+	var best_rank := -1
+	var candidates: Array[Vector2i] = []
+	for q in cells():
+		var t := tile_at(q)
+		if t == null or hits.has(q):
+			continue
+		var rank := int(origin.distance_squared_to(q) >= 9)
+		if wisp_priorities.has(q):
+			rank += 4
+		elif t.stuck or t.letter != "":
+			rank += 2
+		if rank > best_rank:
+			candidates.clear()
+			best_rank = rank
+		if rank == best_rank:
+			candidates.append(q)
+	if candidates.is_empty():
+		return Vector2i(-1, -1)
+	return candidates[rng.randi_range(0, candidates.size() - 1)]
 
 
 func _resolve(swap_cells: Array, forced: Array) -> Array:
@@ -700,6 +799,7 @@ func _resolve(swap_cells: Array, forced: Array) -> Array:
 		# Remove tiles.
 		var gained := 0
 		for c in clear.keys():
+			wisp_priorities.erase(c)
 			if protected.has(c):
 				continue
 			var t := tile_at(c)
@@ -732,6 +832,12 @@ func _resolve(swap_cells: Array, forced: Array) -> Array:
 			step.created.append({"id": t.id, "pos": cr.pos, "kind": t.kind, "special": cr.special, "from_kind": cr.kind})
 		for k in KINDS:
 			cleared_by_kind[k] += step.cleared_by_kind[k]
+		# A refill can trigger a Wisp before the session receives this move.
+		# Light at most one next rune, even if this blast covered the whole path.
+		if not wisp_rune_path.is_empty() and clear.has(wisp_rune_path.front()):
+			wisp_rune_path.pop_front()
+			if not wisp_rune_path.is_empty() and not wisp_priorities.has(wisp_rune_path.front()):
+				wisp_priorities.append(wisp_rune_path.front())
 		step.score = gained
 		var moved := _gravity_and_refill(step)
 		recent = moved
@@ -755,7 +861,7 @@ func _choose_special_cell(g: Dictionary, recent: Array, spec: int) -> Vector2i:
 			var in_h := false
 			var in_v := false
 			for run in g.runs:
-				if run.cells.has(c):
+				if not run.get("square", false) and run.cells.has(c):
 					if run.horizontal:
 						in_h = true
 					else:
@@ -897,6 +1003,7 @@ func save_state() -> Dictionary:
 		"tiles": tiles, "next_id": next_id, "cleared": cleared_by_kind.duplicate(),
 		"matches": matches_made, "letters": letters_collected.duplicate(), "seals": seals_broken,
 		"specials": specials_made, "rng_state": rng.state, "rise_next_refill": rise_next_refill,
+		"wisp_priorities": wisp_priorities.duplicate(), "wisp_rune_path": wisp_rune_path.duplicate(),
 	}
 
 
@@ -919,3 +1026,5 @@ func load_state(s: Dictionary) -> void:
 	specials_made = s.specials
 	rng.state = s.rng_state
 	rise_next_refill = s.get("rise_next_refill", false)
+	wisp_priorities.assign(s.get("wisp_priorities", []))
+	wisp_rune_path.assign(s.get("wisp_rune_path", []))

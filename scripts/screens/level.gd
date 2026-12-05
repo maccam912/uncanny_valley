@@ -2,6 +2,7 @@ extends Control
 ## One level: HUD, board, Nibs, results. Runs this level's glitch schedule.
 
 const S := Board.Special
+const GOAL_LABELS := {"wax": "Wax", "runes": "Runes", "craft": "Make", "fire": "Fire", "cascade": "Cascades"}
 
 var n := 1
 var round_number := 0   # Positive for the boards played after an ending.
@@ -23,6 +24,7 @@ var star_marks: Array = []
 var bg: TextureRect
 var shown_score := 0
 var shown_collected := [0, 0, 0, 0, 0, 0]
+var shown_goal_values: Array = []
 var shown_moves := 0
 var idle := 0.0
 var _hinted := false
@@ -178,14 +180,16 @@ func _build_hud() -> void:
 	for g in def.goals:
 		var item := HBoxContainer.new()
 		item.add_theme_constant_override("separation", 6)
-		var icon := TextureRect.new()
-		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		icon.custom_minimum_size = Vector2(66, 66)
-		icon.texture = Art.tex("ui/controls/score") if g.type == "score" else Art.tile(g.kind)
-		item.add_child(icon)
+		item.alignment = BoxContainer.ALIGNMENT_CENTER
+		item.add_child(GoalIcon.new(g, world, 56))
+		var numbers := VBoxContainer.new()
+		numbers.alignment = BoxContainer.ALIGNMENT_CENTER
+		numbers.add_theme_constant_override("separation", -4)
+		item.add_child(numbers)
+		if GOAL_LABELS.has(g.type):
+			numbers.add_child(UI.label(GOAL_LABELS[g.type], 19, UI.INK, UI.CREAM, 4))
 		var l := UI.label("", 32, UI.INK, UI.CREAM, 6)
-		item.add_child(l)
+		numbers.add_child(l)
 		goal_labels.append(l)
 		goal_box.add_child(item)
 
@@ -261,6 +265,10 @@ func _refresh_hud(instant := false) -> void:
 		shown_score = session.score
 		shown_moves = session.moves_left
 		shown_collected = session.collected.duplicate()
+		shown_goal_values = []
+		for goal in def.goals:
+			shown_goal_values.append(session.goal_value(goal))
+		board_view.set_goal_marks(session.goal_marks())
 	var m := shown_moves
 	moves_label.text = str(m)
 	moves_label.add_theme_color_override("font_color", UI.CREAM if m > 5 else (Color("ff6b6b") if m >= 0 else Color("b0001a")))
@@ -268,7 +276,7 @@ func _refresh_hud(instant := false) -> void:
 	for i in def.goals.size():
 		var g: Dictionary = def.goals[i]
 		var l: Label = goal_labels[i]
-		var remaining := int(g.target) - shown_score if g.type == "score" else int(g.count) - int(shown_collected[g.kind])
+		var remaining := Levels.goal_target(g) - int(shown_goal_values[i])
 		var done := remaining <= 0
 		all_done = all_done and done
 		l.add_theme_color_override("font_color", Color("2e9e6a") if done else UI.INK)
@@ -359,13 +367,15 @@ func _loading_card() -> void:
 	lvl.position = Vector2(0, vw.y * 0.5 - 220)
 	lvl.size = Vector2(vw.x, 80)
 	card.add_child(lvl)
-	var goal_text := ""
+	var objectives := PackedStringArray()
 	for g in def.goals:
-		goal_text += ("Score %s" % UI.number(g.target)) if g.type == "score" else ("Collect %d %ss" % [g.count, Board.KIND_NAMES[g.kind]])
-		goal_text += "   "
-	var goal := UI.label(goal_text.strip_edges() + ("   ·   0 moves left" if def.moves == 0 else " in %d moves" % def.moves), 30, UI.CREAM, UI.PLUM, 8)
-	goal.position = Vector2(0, vw.y * 0.5 + 190)
-	goal.size = Vector2(vw.x, 50)
+		objectives.append(Levels.goal_text(g))
+	var move_text := "0 moves left" if def.moves == 0 else "%d moves" % def.moves
+	var goal := UI.label("   ·   ".join(objectives) + "\n" + move_text, 30, UI.CREAM, UI.PLUM, 6)
+	goal.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	goal.position = Vector2(20, vw.y * 0.5 + 182)
+	goal.size = Vector2(vw.x - 40, 116)
+	UI.fit_text(goal, goal.size, 30, 22)
 	card.add_child(goal)
 	UI.pop_in(art)
 	# Long enough to read the tip at a relaxed pace; a tap moves on sooner.
@@ -446,23 +456,26 @@ func _on_swap(a: Vector2i, b: Vector2i) -> void:
 
 
 func _on_step(step: Dictionary) -> void:
+	shown_goal_values = step.goal_values
+	board_view.set_goal_marks(step.goal_marks, true)
 	shown_score += step.score
 	for k in Board.KINDS:
 		shown_collected[k] += step.cleared_by_kind[k]
 	if Save.data.ending == "":
 		Save.record_matches(step.cleared_by_kind, step.groups.size())
-	if step.combo >= 2 or not step.created.is_empty():
-		var c: int = maxi(step.combo, 2 if step.created.is_empty() else 3)
-		if step.combo >= 2:
-			var word := Director.praise(n, step.combo)
-			board_view.callout(word, UI.PINK if world < 4 else Color("ff4d6d"))
-			if round_number == 0 and step.combo >= 3 and not _praise_voiced and Director.PRAISE_VOICE.has(word):
-				# Said once a level, on a big combo, so it stays a treat.
-				_praise_voiced = true
-				_praise_voice(word)
-			nibs.set_pose("cheer", 1.2)
-		if step.combo >= 4 and Director.unlocked("heartbeat", n):
-			Sfx.heartbeat_buzz()
+	if round_number == 0 and not step.created.is_empty() and not Save.beat_seen("using_powers") and not _over:
+		Save.mark_beat("using_powers")
+		nibs.say("Tap a power-up to fire it. Swipe two together!", 4.0)
+	if step.combo >= 2:
+		var word := Director.praise(n, step.combo)
+		board_view.callout(word, UI.PINK if world < 4 else Color("ff4d6d"))
+		if round_number == 0 and step.combo >= 3 and not _praise_voiced and Director.PRAISE_VOICE.has(word):
+			# Said once a level, on a big combo, so it stays a treat.
+			_praise_voiced = true
+			_praise_voice(word)
+		nibs.set_pose("cheer", 1.2)
+	if step.combo >= 4 and Director.unlocked("heartbeat", n):
+		Sfx.heartbeat_buzz()
 	for l in step.letters:
 		_letters_this_level.append(l)
 		Save.add_letter(l)
@@ -582,16 +595,13 @@ func _self_cascade(refusal := false) -> void:
 		remaining = 1
 	while _self_cascade_running and remaining > 0:
 		remaining -= 1
-		var before_cleared: Array = session.board.cleared_by_kind.duplicate()
 		var r := session.board.force_cascade()
 		if not r.ok:
 			break
+		session.apply_bonus_steps(r)
 		await board_view.play_recolor(r.recolor)
 		for step in r.steps:
 			await board_view.play_step(step)
-		# Score climbs with no input, and those clears count toward goals, honestly.
-		session.apply_bonus_steps(r)
-		session.collect_from(before_cleared)
 		_refresh_hud()
 		if session.goals_met():
 			if refusal:
@@ -824,6 +834,7 @@ func _pause() -> void:
 		return
 	var p := PausePopup.new()
 	p.world = world
+	p.hand = _plan.hand
 	p.process_mode = Node.PROCESS_MODE_ALWAYS
 	App.app.open_popup(p)
 	get_tree().paused = true

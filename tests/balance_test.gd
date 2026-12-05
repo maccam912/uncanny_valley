@@ -22,7 +22,7 @@ func run() -> void:
 		total += SEEDS
 		var goal_text := ""
 		for g in def.goals:
-			goal_text += ("score %d " % g.target) if g.type == "score" else ("%s x%d " % [Board.KIND_NAMES[g.kind], g.count])
+			goal_text += Levels.goal_text(g) + "  "
 		lines.append("L%02d %-9s moves %2d  wins %d/%d  avg used %4.1f  %s" % [n, def.mask, def.moves, wins, SEEDS, float(moves_used) / maxf(wins, 1), goal_text])
 		check(wins >= SEEDS / 2, "level %d is winnable by a casual player (%d/%d)" % [n, wins, SEEDS])
 		if n <= 3:
@@ -36,14 +36,15 @@ static func play(def: Dictionary, s: int) -> Dictionary:
 	var session := LevelSession.new(def, s * 101)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = s * 7 + def.n
-	var wanted := []
+	var wanted := {}
 	for g in def.goals:
 		if g.type == "collect":
-			wanted.append(g.kind)
+			wanted[g.kind] = g.count
 	var guard := 0
 	while session.state == "playing" and guard < 200:
 		guard += 1
 		var moves := session.board.find_moves()
+		var marks := session.goal_marks()
 		if moves.is_empty():
 			session.ensure_moves()
 			continue
@@ -53,8 +54,13 @@ static func play(def: Dictionary, s: int) -> Dictionary:
 		for m in moves:
 			var v: float = m.value + rng.randf() * 6.0
 			for k in session.board.move_kinds(m.a, m.b):
-				if wanted.has(k) and session.collected[k] < 999:
+				if session.collected[k] < int(wanted.get(k, 0)):
 					v += 6.0
+			if not marks.is_empty():
+				var distance := 16.0
+				for cell: Vector2i in marks:
+					distance = minf(distance, minf(cell.distance_to(m.a), cell.distance_to(m.b)))
+				v += maxf(0.0, 4.0 - distance) * 4.0
 			if v > best_score:
 				best_score = v
 				best = m

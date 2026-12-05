@@ -10,6 +10,8 @@ var _wheel: Control
 var _disc: TextureRect
 var _labels: Array = []
 var _spin: Button
+var _dismiss: Button
+var _prize_label: Label
 var _spinning := false
 var _blank := 0
 var _last_tick := 0
@@ -49,17 +51,18 @@ func build() -> void:
 	var ptr := UI.texture_rect("ui/lucky_wheel/pointer", Vector2(80, 80))
 	ptr.position = Vector2(190, -6)
 	_wheel.add_child(ptr)
-	var free_today: bool = Save.ritual_ready(Save.data.wheel_last)
-	if free_today:
-		_spin = add_button("Spin!", "primary", null, 300)
-		# Don't close on press: spin first.
-		for c in _spin.pressed.get_connections():
-			_spin.pressed.disconnect(c.callable)
-		_spin.pressed.connect(func(): Sfx.tap())
+	if Save.ritual_ready(Save.data.wheel_last):
+		_spin = UI.button("Spin!", "primary", 300)
+		_spin.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		_spin.pressed.connect(_do_spin)
+		box.add_child(_spin)
+		_prize_label = text("", 30)
+		_prize_label.custom_minimum_size.y = _spin.custom_minimum_size.y
+		_prize_label.hide()
+		_dismiss = add_button("Not today", "secondary", "no", 300)
 	else:
-		text("Next spin on a new valley day or tomorrow.", 26)
-	add_button("Close", "secondary", null, 300)
+		text(Save.ritual_wait_text(Save.data.wheel_last), 26)
+		_dismiss = add_button("Close", "secondary", null, 300)
 
 
 func _fade_order() -> Array:
@@ -79,10 +82,12 @@ func _blank_slice(i: int) -> void:
 
 
 func _do_spin() -> void:
-	if closing or _spinning or not Save.ritual_ready(Save.data.wheel_last) or Save.data.ending != "":
+	if closing or _spin == null or _spin.disabled or not Save.ritual_ready(Save.data.wheel_last):
 		return
 	_spinning = true
 	_spin.disabled = true
+	_spin.text = "Spinning…"
+	_dismiss.text = "Close"
 	Save.data.wheel_last = Save.ritual_stamp()
 	Save.data.wheel_spins = int(Save.data.wheel_spins) + 1
 	var target: int
@@ -112,6 +117,8 @@ func _do_spin() -> void:
 	tw.tween_property(_disc, "rotation", final, 4.2).set_trans(Tween.TRANS_QUART).set_ease(Tween.EASE_OUT)
 	await tw.finished
 	_spinning = false
+	if closing:
+		return
 	Sfx.play("wheel_land")
 	var l: Label = _labels[target]
 	l.pivot_offset = l.size / 2.0
@@ -119,13 +126,19 @@ func _do_spin() -> void:
 	bump.tween_property(l, "scale", Vector2(1.5, 1.5), 0.15)
 	bump.tween_property(l, "scale", Vector2.ONE, 0.3)
 	if _blank > 0 and target == LAST:
-		if _blank >= 7:
-			App.app.toast("It always lands here.", UI.CREAM, 1.6)
-		else:
-			App.app.toast("Lucky you!", UI.GOLD, 1.2)
+		message += "\nIt always lands here." if _blank >= 7 else "\nLucky you!"
 	if int(prize[1]) > 0:
 		Sfx.play("coin")
-	App.app.toast(message, UI.GOLD, 1.2)
+	_spin.hide()
+	_prize_label.text = message
+	_prize_label.show()
+
+
+func finish(value) -> void:
+	if not closing and value == "no" and _spin != null and not _spin.disabled and Save.ritual_ready(Save.data.wheel_last):
+		Save.data.wheel_last = Save.ritual_stamp()
+		Save.say_no("wheel")
+	super.finish(value)
 
 
 func _process(_delta: float) -> void:

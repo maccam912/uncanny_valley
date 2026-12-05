@@ -17,7 +17,8 @@ func build() -> void:
 	day = posmod(day, days.size())
 	var claimed_today: bool = not Save.ritual_ready(Save.data.login_last)
 	title("Daily offering" if offering else "Daily bonus!", 46, UI.BLOOD if offering else UI.PINK)
-	text("The valley counts days in threes. Three new boards, one more offering." if offering else "A new reward every third board, or tomorrow.", 24)
+	if not claimed_today:
+		text("Three new boards, one more offering. Or come back tomorrow." if offering else "Clear three new boards after each reward, or come back tomorrow.", 24)
 	var grid := GridContainer.new()
 	grid.columns = 5 if offering else 4
 	grid.add_theme_constant_override("h_separation", 10)
@@ -52,7 +53,7 @@ func build() -> void:
 			_pulse.call_deferred(cell)
 		grid.add_child(cell)
 	if claimed_today:
-		text("More on the next valley day." if not offering else "That's enough for this valley day.", 26)
+		text(Save.ritual_wait_text(Save.data.login_last), 26)
 		add_button("OK", "primary", null, 280)
 	else:
 		add_button("Give" if offering else "Claim", "primary", "claim", 320)

@@ -1,6 +1,7 @@
 extends "res://tests/test_base.gd"
 
 const S := Board.Special
+const UNMATCHED := ["########", "########", "########", "########", "########", "########", "########", "########"]
 
 
 func run() -> void:
@@ -9,9 +10,14 @@ func run() -> void:
 	four_makes_lantern()
 	five_makes_orb()
 	corner_makes_bomb()
+	tee_makes_bomb()
+	square_makes_wisp()
 	lantern_fires_in_match()
+	free_power_activation()
 	orb_takes_a_colour()
 	special_pairs()
+	wisp_pairs()
+	chain_and_replay()
 	invalid_swap_restores()
 	stuck_tiles_hold()
 	holes_stay_empty()
@@ -93,6 +99,59 @@ func corner_makes_bomb() -> void:
 		check(first.created[0].pos == Vector2i(2, 3), "corner: cauldron sits on the corner")
 
 
+func tee_makes_bomb() -> void:
+	var b := board_from(["#c##", "cpc#", "#ce#", "#c##"])
+	var r := b.swap(Vector2i(1, 0), Vector2i(1, 1))
+	check(r.ok, "T: swapping into the junction completes a valid move")
+	var first: Dictionary = r.steps[0]
+	check(first.groups[0].cells.size() == 5 and first.created.size() == 1, "T: both runs form one group")
+	check(first.created[0].special == S.BOMB and first.created[0].pos == Vector2i(1, 1), "T: makes a cauldron at the junction")
+
+
+func square_makes_wisp() -> void:
+	var b := board_from(["ce##", "cc##", "####", "####"])
+	b.set_tile(Vector2i(2, 0), Board.CANDLE)
+	var a := Vector2i(2, 0)
+	var dest := Vector2i(1, 0)
+	check(b.find_matches().is_empty(), "square: stable before the move")
+	check(b.move_value(a, dest) > 0 and b.move_kinds(a, dest) == [Board.CANDLE], "square: hints recognize a square-only swap")
+	var r := b.swap(a, dest)
+	var first: Dictionary = r.steps[0]
+	check(first.groups.size() == 1 and first.groups[0].cells.size() == 4, "square: all four corners form one group")
+	check(first.created.size() == 1 and first.created[0].special == S.WISP and first.created[0].pos == dest, "square: creates a Wisp where the tile landed")
+	var with_hole := board_from(["cc#", "c.#", "###"])
+	check(with_hole.find_matches().is_empty(), "square: holes cannot complete a square")
+
+
+func free_power_activation() -> void:
+	var p := Vector2i(3, 3)
+	var q := Vector2i(4, 3)
+	var goal := Vector2i(0, 6)
+	for power in [S.LINE_H, S.LINE_V, S.BOMB, S.ORB, S.HAND, S.WISP]:
+		for dest in [p, q]:
+			var b := board_from(UNMATCHED)
+			var tile := b.tile_at(p)
+			tile.special = power
+			if power == S.ORB:
+				tile.kind = -1
+			b.wisp_priorities.assign([goal])
+			check(b.move_value(p, dest) > 0, "no-match activation is legal for power %d" % power)
+			var r := b.swap(p, dest)
+			check(r.ok and r.steps[0].groups.is_empty() and r.steps[0].activations.size() == 1, "power %d fires once without a match" % power)
+			check(b.find_tile(tile.id).x < 0 and invariants(b) == "", "power %d is spent and the board refills" % power)
+			if power == S.WISP:
+				var act: Dictionary = r.steps[0].activations[0]
+				check(act.targets == [goal] and act.cells.has(goal) and act.cells.has(dest + Vector2i.DOWN), "Wisp hits adjacent tiles and the marked square")
+	var isolated := board_from(["c.#", "...", "#.#"])
+	isolated.tile_at(Vector2i.ZERO).special = S.WISP
+	var moves := isolated.find_moves()
+	check(moves.size() == 1 and moves[0].a == moves[0].b, "an isolated Wisp can still be hinted and tapped")
+	isolated.tile_at(Vector2i.ZERO).stuck = true
+	check(not isolated.swap(Vector2i.ZERO, Vector2i.ZERO).ok, "a stuck special cannot be tapped")
+	var dead := board_from(["c"])
+	check(dead.find_moves().is_empty() and dead.place_booster("Lantern") and dead.find_moves().size() == 1, "a starting booster works even without any opening swap")
+
+
 func lantern_fires_in_match() -> void:
 	var b := board_from([
 		"########", "########", "########", "cc#e####",
@@ -167,6 +226,56 @@ func special_pairs() -> void:
 	var converts: Array = r.steps[0].activations[0].get("converted", [])
 	check(converts.size() == n, "orb + cauldron converts every tile of that colour")
 	check(invariants(b) == "", "special pairs: board refills")
+
+
+func wisp_pairs() -> void:
+	var a := Vector2i(3, 3)
+	var dest := Vector2i(4, 3)
+	var goal := Vector2i(0, 6)
+	for partner in [S.WISP, S.LINE_V, S.LINE_H, S.HAND, S.BOMB, S.ORB]:
+		for wisp_first in [true, false]:
+			var b := board_from(UNMATCHED)
+			b.tile_at(a).special = S.WISP if wisp_first else partner
+			b.tile_at(dest).special = partner if wisp_first else S.WISP
+			b.wisp_priorities.assign([goal])
+			var r := b.swap(a, dest)
+			var act: Dictionary = r.steps[0].activations[0]
+			check(r.ok and act.pair.has(partner) and act.pair.has(S.WISP), "combined Wisp fires in either swap order")
+			match partner:
+				S.WISP:
+					check(act.combo == "wisp_swarm" and act.targets.size() == 3 and act.targets.has(goal), "two Wisps fly to three distinct targets")
+				S.BOMB:
+					check(act.combo == "wisp_bomb" and act.cells.has(goal + Vector2i(1, -1)), "Wisp delivers the cauldron blast to the goal")
+				S.LINE_V:
+					check(act.combo == "wisp_line" and act.cells.has(Vector2i(0, 0)), "Wisp delivers a vertical beam at the goal")
+				S.LINE_H, S.HAND:
+					check(act.combo == "wisp_line" and act.cells.has(Vector2i(7, 6)), "Wisp delivers a row beam at the goal")
+				S.ORB:
+					check(act.combo == "orb_convert" and act.make == S.WISP and act.converted.size() > 1, "orb turns the Wisp's colour into a swarm")
+			check(invariants(b) == "" and b.find_matches().is_empty(), "combined Wisp refills to a settled board")
+
+
+func chain_and_replay() -> void:
+	var b := board_from(UNMATCHED)
+	var origin := Vector2i(1, 2)
+	var wisp := Vector2i(5, 2)
+	var goal := Vector2i(5, 7)
+	b.tile_at(origin).special = S.LINE_H
+	b.tile_at(wisp).special = S.WISP
+	b.wisp_priorities.assign([goal])
+	var before := b.save_state()
+	var first := b.swap(origin, origin)
+	var acts: Array = first.steps[0].activations
+	check(acts.size() == 2 and acts[1].targets == [goal], "a line chains into a Wisp exactly once")
+	b.load_state(before)
+	var replay := b.swap(origin, origin)
+	check(first.steps == replay.steps, "rewinding a guided chain restores its goals, positions and refills")
+	b = board_from(UNMATCHED)
+	b.tile_at(origin).special = S.LINE_H
+	b.tile_at(origin + Vector2i.RIGHT).special = S.BOMB
+	var wide := b.swap(origin, origin + Vector2i.RIGHT)
+	var blast: Dictionary = wide.steps[0].activations[0]
+	check(blast.combo == "wide_cross" and blast.cells.size() == 39, "a lantern and a cauldron clear three full rows and columns")
 
 
 func invalid_swap_restores() -> void:

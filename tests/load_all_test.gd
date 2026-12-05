@@ -14,6 +14,16 @@ func run() -> void:
 		var s = load(p)
 		check(s != null and s is Script and s.can_instantiate(), "script compiles: " + p)
 	check(root.has_node("Save") and root.has_node("Sfx") and root.has_node("Director"), "autoloads present")
+	var art = load("res://scripts/ui/art.gd")
+	for world in range(1, 7):
+		for path in art.board_cues(world, world >= 5):
+			check(art.tex(path) != null, "board art exists in world %d: %s" % [world, path])
+	for kind in Board.KINDS:
+		var original: Texture2D = art.tile(kind)
+		var warped: Texture2D = art.tile(kind, "idle", 4)
+		var flesh: Texture2D = art.tile(kind, "idle", 6)
+		check(original != null and warped != null and flesh != null and original != warped and warped != flesh,
+				"each world stage has a distinct tile for %s" % Board.KIND_NAMES[kind])
 	var main: Control = load("res://main.tscn").instantiate()
 	root.add_child(main)
 	await _frames(3)

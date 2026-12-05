@@ -15,6 +15,8 @@ func run() -> void:
 	await _starting_boosters()
 	await _ad()
 	await _turned_rituals()
+	await _reward_cadence()
+	_legacy_rituals()
 	app.queue_free()
 	await _frames(2)
 	root.theme = null
@@ -187,6 +189,65 @@ func _turned_rituals() -> void:
 	save.data.sessions += 1
 	await app.screen._beats(0, false)
 	check(save.data.note_session < save.data.sessions, "the next visit that day has no second note")
+
+
+func _reward_cadence() -> void:
+	save.data = save.defaults()
+	for n in range(1, 20):
+		save.record_win(n, 1, 100)
+	save.data.login_last = save.ritual_stamp()
+	save.data.wheel_last = save.ritual_stamp()
+	save.record_win(20, 1, 100)
+	check(save.ritual_ready(save.data.login_last) and save.ritual_boards_left(save.data.wheel_last) == 2, "entering World 3 opens the first offering and preserves the separate spin clock")
+	for n in range(21, 29):
+		save.record_win(n, 1, 100)
+	var popup = await _open("daily_popup")
+	await _tap(popup, "Not today")
+	await _frames(16)
+	save.record_win(29, 1, 100)
+	check(save.ritual_boards_left(save.data.login_last) == 2, "skipping the offering at 28 suppresses it across the former day boundary at 29")
+	var coins: int = save.data.coins
+	popup = await _open("wheel_popup")
+	await _tap(popup, "Spin!")
+	popup._do_spin()
+	await _frames(300)
+	var prize: Label = popup._prize_label
+	check(prize.is_visible_in_tree() and prize.text == "+200 coins!\nLucky you!", "the forced 200 and its aside appear on two lines in one label")
+	check(prize.get_global_rect().position.y >= popup._wheel.get_global_rect().end.y and prize.get_global_rect().end.y <= popup._dismiss.get_global_rect().position.y, "the wheel, payout and Close button occupy separate rows")
+	check(not popup._spin.visible and app.toast_root.get_child_count() == 0, "the result replaces Spin without creating overlapping toasts")
+	await _frames(150)
+	check(prize.is_visible_in_tree() and save.data.coins == coins + 200 and save.data.wheel_spins == 1, "the payout stays readable and a repeated press cannot pay twice")
+	await _tap(popup, "Close")
+	await _frames(16)
+	save.record_win(29, 1, 100)
+	save._restore(JSON.parse_string(JSON.stringify(save.data)))
+	check(save.ritual_boards_left(save.data.login_last) == 2 and save.ritual_boards_left(save.data.wheel_last) == 3, "replay and reload preserve each claim's separate progress")
+	save.record_win(30, 1, 100)
+	save.record_win(31, 1, 100)
+	check(save.ritual_ready(save.data.login_last) and save.ritual_boards_left(save.data.wheel_last) == 1, "the declined offering returns after three new boards while the wheel needs one more")
+	popup = await _open("daily_popup")
+	await _tap(popup, "Give")
+	await _frames(16)
+	save.record_win(32, 1, 100)
+	popup = await _open("wheel_popup")
+	await _tap(popup, "Not today")
+	await _frames(16)
+	save.record_win(33, 1, 100)
+	save.record_win(34, 1, 100)
+	check(save.ritual_ready(save.data.login_last) and save.ritual_boards_left(save.data.wheel_last) == 1, "the given offering is due again at 34 and the declined spin is still on cooldown")
+	check(save.data.wheel_spins == 1 and save.data.consent == 2, "declining a spin takes no prize and grants no consent")
+	check(save.ritual_ready("2000-01-01#34"), "a new local date allows a claim without new boards")
+
+
+func _legacy_rituals() -> void:
+	# An old World 3 bucket might have been claimed on any of 29, 30 or 31.
+	var legacy := {"unlocked": 31, "cleared": range(1, 31), "login_last": save.today() + "@10", "wheel_last": save.today() + "@9"}
+	save._restore(legacy)
+	check(save.ritual_boards_left(save.data.login_last) == 3 and save.ritual_ready(save.data.wheel_last), "legacy bucket migration keeps a spent offering and an available spin")
+	legacy.login_last = save.today()
+	legacy.wheel_last = "2000-01-01"
+	save._restore(legacy)
+	check(not save.ritual_ready(save.data.login_last) and save.ritual_ready(save.data.wheel_last), "legacy date-only claims retain same-day and next-date behavior")
 
 
 func _open(popup_name: String) -> Control:

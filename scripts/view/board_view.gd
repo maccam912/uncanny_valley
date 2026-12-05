@@ -20,6 +20,8 @@ var cols := 8
 var rows := 8
 var views := {}  # id -> TileView
 var grid := {}  # Vector2i -> id, as currently shown
+var cells_bg: Control
+var goal_marks := {}
 var tile_layer: Node2D
 var clip: Control
 var fx: Fx
@@ -30,6 +32,7 @@ var shadow_over: TextureRect
 var busy := false
 var input_enabled := true
 var selected := Vector2i(-1, -1)
+var selection_before_press := Vector2i(-1, -1)
 var press_cell := Vector2i(-1, -1)
 var press_pos := Vector2.ZERO
 var pressing := false
@@ -68,7 +71,7 @@ func setup(p_board: Board, p_world: int, n: int, p_cell: float) -> void:
 	rug.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(rug)
 
-	var cells_bg := Control.new()
+	cells_bg = Control.new()
 	cells_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	cells_bg.set_anchors_preset(Control.PRESET_FULL_RECT)
 	cells_bg.draw.connect(_draw_cells.bind(cells_bg))
@@ -134,6 +137,18 @@ func _draw_cells(c: Control) -> void:
 		sb.bg_color = tint
 		sb.set_corner_radius_all(int(cell * 0.16))
 		c.draw_style_box(sb, r)
+		if goal_marks.has(p):
+			GoalIcon.draw_mark(c, r, goal_marks[p] == "wax")
+
+
+func set_goal_marks(marks: Dictionary, animate := false) -> void:
+	if animate:
+		for p in goal_marks:
+			if not marks.has(p):
+				fx.ring(center(p), cell * 0.25, cell * 0.65, 0.3, GoalIcon.WAX if goal_marks[p] == "wax" else GoalIcon.RUNE, 5)
+	if goal_marks != marks:
+		goal_marks = marks
+		cells_bg.queue_redraw()
 
 
 func center(p: Vector2i) -> Vector2:
@@ -168,28 +183,35 @@ func _gui_input(e: InputEvent) -> void:
 		if e.pressed:
 			touched.emit()
 			finger = get_global_mouse_position()
-			pressing = true
-			press_pos = e.position
 			var p := cell_at(_unflip(e.position))
 			if not input_enabled or busy or p.x < 0:
-				return
-			clear_hint()
-			if selected.x >= 0 and selected != p and _adjacent(selected, p):
-				var a := selected
-				_deselect()
-				swap_requested.emit(a, p)
 				pressing = false
 				return
-			if selected == p:
-				_deselect()
-				press_cell = p
-				return
-			_deselect()
+			clear_hint()
+			pressing = true
+			press_pos = e.position
 			press_cell = p
-			_select(p)
-		else:
+			selection_before_press = selected
+			if selected != p:
+				_deselect()
+				_select(p)
+		elif pressing:
 			pressing = false
+			var p := press_cell
 			press_cell = Vector2i(-1, -1)
+			if not input_enabled or busy or p != cell_at(_unflip(e.position)):
+				_deselect()
+				return
+			var tile := view_at(p)
+			if selection_before_press.x >= 0 and _adjacent(selection_before_press, p):
+				_deselect()
+				swap_requested.emit(selection_before_press, p)
+			elif tile != null and tile.special != S.NONE:
+				# Release distinguishes a tap to fire from a swipe to combine.
+				_deselect()
+				swap_requested.emit(p, p)
+			elif selection_before_press == p:
+				_deselect()
 	elif e is InputEventMouseMotion:
 		finger = get_global_mouse_position()
 		if pressing and press_cell.x >= 0 and input_enabled and not busy:
@@ -262,6 +284,14 @@ func shake(amount: float) -> void:
 func play_swap(a: Vector2i, b: Vector2i, result: Dictionary) -> void:
 	busy = true
 	clear_hint()
+	if a != b:
+		await _slide_swap(a, b)
+	for step in result.steps:
+		await play_step(step)
+	busy = false
+
+
+func _slide_swap(a: Vector2i, b: Vector2i) -> void:
 	var va := view_at(a)
 	var vb := view_at(b)
 	Sfx.play("swap", randf_range(0.96, 1.05), -2.0)
@@ -283,9 +313,6 @@ func play_swap(a: Vector2i, b: Vector2i, result: Dictionary) -> void:
 		grid[b] = va.id
 	if vb != null:
 		grid[a] = vb.id
-	for step in result.steps:
-		await play_step(step)
-	busy = false
 
 
 func play_invalid(a: Vector2i, b: Vector2i, reason: String) -> void:
@@ -353,16 +380,21 @@ func play_step(step: Dictionary) -> void:
 	if flying:
 		await get_tree().create_timer(0.11, false).timeout
 	# Specials going off.
-	var act_delay := 0.0
-	for act in step.activations:
-		_activation_fx(act, act_delay)
-		act_delay += 0.06
 	if not step.activations.is_empty():
+		# A large conversion shares one short volley. Targets and counters only
+		# resolve after every queued power has fired and the last Wisp has landed.
+		var flights: Array[Tween] = []
+		var volley := create_tween().set_parallel(true)
+		var stagger := minf(0.06, 0.16 / maxi(1, step.activations.size() - 1))
+		for i in step.activations.size():
+			volley.tween_callback(_activation_fx.bind(step.activations[i], flights)).set_delay(i * stagger)
+		if step.activations.size() >= 3 or step.activations[0].has("pair"):
+			volley.tween_interval(0.07)
 		shake(6.0 + 2.0 * step.activations.size())
 		Sfx.vibrate(35 + 10 * step.activations.size(), 0.7)
-		if step.activations.size() >= 3 or str(step.activations[0].get("combo", "")) != "":
-			# A beat of hit-stop on the big ones.
-			await get_tree().create_timer(0.07, false).timeout
+		await volley.finished
+		if not flights.is_empty() and flights.back().is_running():
+			await flights.back().finished
 	# Pops.
 	var center_sum := Vector2.ZERO
 	for c in step.cleared:
@@ -407,6 +439,8 @@ func play_step(step: Dictionary) -> void:
 				Sfx.play("orb_make")
 			S.BOMB:
 				Sfx.play("bomb_make")
+			S.WISP:
+				Sfx.play("lantern_make", 1.28, -3.0)
 			S.HAND:
 				Sfx.play("hand_make")
 				_animate_hand(v, false)
@@ -435,21 +469,36 @@ func _pop(v: TileView, c: Dictionary, delay: float) -> void:
 	t.chain().tween_callback(v.queue_free)
 
 
-func _activation_fx(act: Dictionary, delay: float) -> void:
-	if delay > 0.0:
-		await get_tree().create_timer(delay, false).timeout
+func _activation_fx(act: Dictionary, flights: Array[Tween]) -> void:
 	var p: Vector2 = center(act.pos)
 	var combo: String = str(act.get("combo", ""))
+	if act.has("pair"):
+		var names := {
+			"cross": "Crossfire!", "wide_cross": "Triple Cross!", "big_bomb": "Double Brew!",
+			"orb_orb": "Blackout!", "orb_convert": "Enchantment!", "wisp_swarm": "Swarm!",
+			"wisp_line": "Flying Lantern!", "wisp_bomb": "Flying Cauldron!",
+		}
+		if names.has(combo):
+			var title: String = names[combo]
+			if combo == "wisp_line" and act.get("carry") == S.HAND:
+				title = "Flying Hand!"
+			callout(title, UI.MINT if act.special == S.WISP else UI.GOLD, 0.08)
+	if combo == "cross" or combo == "wide_cross":
+		var w := 1 if combo == "cross" else 3
+		for i in range(-(w / 2), w / 2 + 1):
+			fx.beam(Vector2(0, p.y + i * cell), Vector2(cols * cell, p.y + i * cell), Color(1, 0.86, 0.45), cell * 0.42)
+			fx.beam(Vector2(p.x + i * cell, 0), Vector2(p.x + i * cell, rows * cell), Color(1, 0.86, 0.45), cell * 0.42)
+		Sfx.play("lantern_fire", 0.9)
+		shake(12)
+		return
 	match act.special:
+		S.WISP:
+			Sfx.play("orb_fire", 1.4, -7.0)
+			fx.ring(p, cell * 0.18, cell, 0.27, UI.MINT, 7)
+			for target in act.targets:
+				flights.append(_fly_wisp(p, center(target), act.get("carry", S.NONE)))
 		S.LINE_H, S.LINE_V:
-			if combo == "cross" or combo == "wide_cross":
-				var w := 1 if combo == "cross" else 3
-				for i in range(-(w / 2), w / 2 + 1):
-					fx.beam(Vector2(0, p.y + i * cell), Vector2(cols * cell, p.y + i * cell), Color(1, 0.86, 0.45), cell * 0.42)
-					fx.beam(Vector2(p.x + i * cell, 0), Vector2(p.x + i * cell, rows * cell), Color(1, 0.86, 0.45), cell * 0.42)
-				Sfx.play("lantern_fire", 0.9)
-				shake(12)
-			elif act.special == S.LINE_H:
+			if act.special == S.LINE_H:
 				fx.beam(Vector2(0, p.y), Vector2(cols * cell, p.y), Color(1, 0.86, 0.45), cell * 0.5)
 				Sfx.play("lantern_fire", randf_range(0.95, 1.08))
 			else:
@@ -493,6 +542,31 @@ func _activation_fx(act: Dictionary, delay: float) -> void:
 				for x in cols:
 					fx.spawn(ghost, Vector2((x + 0.5) * cell, (row + 0.5) * cell), Vector2(0, -60), 0.45, cell / 520.0, Color(1, 1, 1, 0.8), 0.0)
 			shake(10)
+
+
+func _fly_wisp(from: Vector2, to: Vector2, carry: int) -> Tween:
+	var sprite := Sprite2D.new()
+	sprite.texture = Art.tex("board/specials/wisp")
+	sprite.scale = Vector2.ONE * cell * 0.74 / sprite.texture.get_width()
+	sprite.flip_h = to.x < from.x
+	sprite.position = from
+	overlay.add_child(sprite)
+	var arc := Vector2.UP * minf(cell, from.distance_to(to) * 0.25)
+	var flight := sprite.create_tween()
+	flight.tween_method(func(t: float): sprite.position = from.lerp(to, t) + arc * sin(t * PI), 0.0, 1.0, 0.18)
+	flight.tween_callback(func():
+		fx.sparkle(to, cell, 6)
+		match carry:
+			S.LINE_H, S.HAND:
+				fx.beam(Vector2(0, to.y), Vector2(cols * cell, to.y), UI.GOLD, cell * 0.4)
+			S.LINE_V:
+				fx.beam(Vector2(to.x, 0), Vector2(to.x, rows * cell), UI.GOLD, cell * 0.4)
+			S.BOMB:
+				fx.ring(to, cell * 0.25, cell * 1.8, 0.35, UI.PINK, 12)
+			_:
+				fx.ring(to, cell * 0.15, cell * 0.60, 0.25, UI.MINT, 6)
+		sprite.queue_free())
+	return flight
 
 
 func _animate_hand(v: TileView, closing: bool) -> void:
@@ -558,12 +632,15 @@ func _float_text(text: String, at: Vector2, size_px: int, color := UI.CREAM) -> 
 	tw.chain().tween_callback(l.queue_free)
 
 
-func callout(text: String, color := UI.PINK) -> void:
+func callout(text: String, color := UI.PINK, height_fraction := 0.42) -> void:
 	var l := UI.label(text, 74, color, UI.PLUM, 16, "body_bold")
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(l)
-	l.size = Vector2(cols * cell + 80, 120)
-	l.position = Vector2(-40, rows * cell * 0.42)
+	var available := minf(cols * cell, get_viewport_rect().size.x - 48)
+	var line_width := l.get_theme_font("font").get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 74).x
+	l.add_theme_font_size_override("font_size", mini(74, floori(74.0 * available / maxf(1.0, line_width))))
+	l.size = Vector2(cols * cell + 28, 120)
+	l.position = Vector2(-14, rows * cell * height_fraction)
 	l.pivot_offset = l.size / 2.0
 	l.scale = Vector2(0.2, 0.2)
 	l.rotation = randf_range(-0.12, 0.12)
@@ -589,6 +666,10 @@ func show_hint(a: Vector2i, b: Vector2i) -> void:
 	var va := view_at(a)
 	var vb := view_at(b)
 	if va == null or vb == null:
+		return
+	if a == b:
+		_hint_nodes = [a]
+		_hint_arrow(center(a) - Vector2(cell * 0.65, cell * 0.65), center(a))
 		return
 	var dir := (center(b) - center(a)).normalized()
 	_hint_tween = create_tween().set_loops()

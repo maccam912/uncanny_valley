@@ -19,18 +19,13 @@ func build() -> void:
 		var s := UI.texture_rect("ui/results/star", Vector2(70, 70))
 		s.modulate = Color.WHITE if i < count else Color(0.4, 0.35, 0.45, 0.45)
 		stars.add_child(s)
-	var goals := row()
-	goals.add_theme_constant_override("separation", 30)
 	for g in def.goals:
-		var item := VBoxContainer.new()
-		item.alignment = BoxContainer.ALIGNMENT_CENTER
-		if g.type == "score":
-			item.add_child(UI.texture_rect("ui/controls/score", Vector2(80, 80)))
-			item.add_child(UI.label(UI.number(g.target), 30, UI.CREAM, UI.PLUM, 8))
-		else:
-			item.add_child(UI.tex_rect(Art.tile(g.kind), Vector2(80, 80)))
-			item.add_child(UI.label("× %d" % g.count, 30, UI.CREAM, UI.PLUM, 8))
-		goals.add_child(item)
+		var item := row()
+		item.add_child(GoalIcon.new(g, def.world, 56))
+		item.add_child(UI.label(Levels.goal_text(g), 28, UI.INK, UI.CREAM, 4))
+		var hint := Levels.goal_hint(g)
+		if hint != "":
+			text(hint, 23)
 	text("%d moves" % def.moves, 26)
 	if ending == "" and Save.data.get("best", {}).has(str(n)):
 		text("Best: " + UI.number(int(Save.data.best[str(n)])), 22)

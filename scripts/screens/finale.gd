@@ -24,6 +24,7 @@ var count_label: Label
 var flip_hint: Control
 var bg: TextureRect
 var cell := 92.0
+var world := 6
 var selected := 0
 var flipped := false
 var _sensor_flip := false
@@ -135,7 +136,7 @@ func _load_board(i: int) -> void:
 	f = FinaleBoard.new(i, int(Save.data.consent), Save.data.matches_by_kind, int(Time.get_ticks_msec()) + i)
 	Save.data.finale_board = i
 	Save.save_game()
-	var world := FinaleBoard.BOARDS - i  # board 0 looks like W6, board 5 like W1
+	world = FinaleBoard.BOARDS - i  # Each restored board takes the artwork back one world.
 	bg.texture = Art.playfield(world)
 	bg.modulate = Color(0.5, 0.42, 0.5) if world >= 4 else Color(0.8, 0.75, 0.82)
 	App.app.set_persistent_tint(0.4 if world == 6 else (0.15 if world == 5 else 0.0))
@@ -240,7 +241,7 @@ func _refresh() -> void:
 	count_label.text = "You made %s matches. Put them back.\n%s" % [UI.number(int(Save.data.match_total)), _record[f.board_index % _record.size()]]
 	for i in 3:
 		var b: TextureButton = tray_buttons[i]
-		b.texture_normal = Art.tile(f.tray[i])
+		b.texture_normal = Art.tile(f.tray[i], "idle", world)
 		b.scale = Vector2(1.18, 1.18) if i == selected else Vector2.ONE
 		b.modulate = Color.WHITE if i == selected else Color(0.85, 0.82, 0.9)
 		b.queue_redraw()
@@ -283,7 +284,7 @@ func _draw_grid() -> void:
 				var tint := Color.WHITE
 				if f.fixed.has(p):
 					tint = Color(0.8, 0.7, 0.75)
-				grid_view.draw_texture_rect(Art.tile(k), r, false, tint)
+				grid_view.draw_texture_rect(Art.tile(k, "idle", world), r, false, tint)
 		if _shown_rows[y]:
 			grid_view.draw_texture_rect(restored, Rect2(grid_view.size.x + 2, y * cell + cell * 0.2, cell * 0.6, cell * 0.6), false)
 
@@ -498,7 +499,7 @@ func _thing(t: Dictionary) -> void:
 
 func _moving_tile(kind: int, p: Vector2i) -> TextureRect:
 	var rect := _cell_rect(p).grow(-4)
-	var tile := UI.tex_rect(Art.tile(kind), rect.size)
+	var tile := UI.tex_rect(Art.tile(kind, "idle", world), rect.size)
 	tile.position = rect.position
 	grid_view.add_child(tile)
 	return tile

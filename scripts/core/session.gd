@@ -13,6 +13,9 @@ var allow_negative := false  # Negative-moves glitch: the counter keeps going be
 var cannot_fail := false  # World 6: it won't let you stop.
 var undo_stack: Array = []
 var collected := [0, 0, 0, 0, 0, 0]
+var _progress := {"craft": 0, "fire": 0, "cascade": 0, "wax": 0, "runes": 0}
+var _wax := {}  # Fixed board positions. Gravity and shuffling only move the tiles.
+var _rune_path: Array[Vector2i] = []
 
 
 func _init(p_def: Dictionary, seed_offset := 0, extra_columns := 0) -> void:
@@ -36,18 +39,38 @@ func _init(p_def: Dictionary, seed_offset := 0, extra_columns := 0) -> void:
 		board.place_stuck(def.stuck)
 	allow_negative = def.moves == 0
 	moves_left = def.moves
+	for goal in def.goals:
+		if goal.type == "wax":
+			for pos in goal.cells:
+				_wax[pos] = "wax"
+		elif goal.type == "runes":
+			_rune_path.assign(goal.cells)
+	_sync_wisp_targets()
 
 
 func goal_value(goal: Dictionary) -> int:
-	if goal.type == "score":
-		return score
-	return collected[goal.kind]
+	match goal.type:
+		"score":
+			return score
+		"collect":
+			return collected[goal.kind]
+	return _progress[goal.type]
+
+
+func goal_marks() -> Dictionary:
+	var marks := _wax.duplicate()
+	if _progress.runes < _rune_path.size():
+		marks[_rune_path[_progress.runes]] = "rune"
+	return marks
+
+
+func _sync_wisp_targets() -> void:
+	board.wisp_priorities.assign(goal_marks().keys())
+	board.wisp_rune_path = _rune_path.slice(_progress.runes)
 
 
 func goal_done(goal: Dictionary) -> bool:
-	if goal.type == "score":
-		return score >= goal.target
-	return collected[goal.kind] >= goal.count
+	return goal_value(goal) >= Levels.goal_target(goal)
 
 
 func goals_met() -> bool:
@@ -78,7 +101,6 @@ func try_swap(a: Vector2i, b: Vector2i, remember := false) -> Dictionary:
 	var before := {}
 	if remember:
 		before = _save()
-	var before_cleared: Array = board.cleared_by_kind.duplicate()
 	var result := board.swap(a, b)
 	if not result.ok:
 		return result
@@ -86,9 +108,7 @@ func try_swap(a: Vector2i, b: Vector2i, remember := false) -> Dictionary:
 		undo_stack.append(before)
 	moves_left -= 1
 	moves_made += 1
-	score += result.score
-	for k in Board.KINDS:
-		collected[k] += board.cleared_by_kind[k] - before_cleared[k]
+	_record_steps(result.steps)
 	_after_move()
 	result["moves_left"] = moves_left
 	result["state"] = state
@@ -96,13 +116,49 @@ func try_swap(a: Vector2i, b: Vector2i, remember := false) -> Dictionary:
 
 
 func apply_bonus_steps(result: Dictionary) -> void:
-	## For glitches that resolve on their own (self-cascade): score is still honest.
-	score += result.get("score", 0)
+	## Results generated without a player move still advance every visible counter.
+	_record_steps(result.steps)
 
 
-func collect_from(before_cleared: Array) -> void:
-	for k in Board.KINDS:
-		collected[k] += board.cleared_by_kind[k] - before_cleared[k]
+func _record_steps(steps: Array) -> void:
+	for step in steps:
+		score += step.score
+		for k in Board.KINDS:
+			collected[k] += step.cleared_by_kind[k]
+		_progress.craft += step.created.size()
+		# A pair can fire as one combined effect. An orb can also turn a
+		# whole colour into devices. Count each firing position once per wave.
+		var fired := {}
+		for activation in step.activations:
+			fired[activation.pos] = true
+			for pos in activation.get("consume", []):
+				fired[pos] = true
+		_progress.fire += fired.size()
+		if step.combo > 1 and not step.groups.is_empty():
+			_progress.cascade += 1
+		if not _wax.is_empty() or _progress.runes < _rune_path.size():
+			_record_mark_hits(step)
+		# The board resolves immediately but the view presents one wave at a time.
+		var values: Array[int] = []
+		for goal in def.goals:
+			values.append(goal_value(goal))
+		step["goal_values"] = values
+		step["goal_marks"] = goal_marks()
+	_sync_wisp_targets()
+
+
+func _record_mark_hits(step: Dictionary) -> void:
+	# A matched tile that turns into a power-up also clears its floor.
+	var next_rune := Vector2i(-1, -1)
+	if _progress.runes < _rune_path.size():
+		next_rune = _rune_path[_progress.runes]
+	for affected in [step.cleared, step.created]:
+		for tile in affected:
+			if _wax.erase(tile.pos):
+				_progress.wax += 1
+			if tile.pos == next_rune:
+				_progress.runes += 1
+				next_rune = Vector2i(-1, -1)
 
 
 func _after_move() -> void:
@@ -137,13 +193,11 @@ func bonus_round() -> Array:
 		var p: Vector2i = options[board.rng.randi_range(0, options.size() - 1)]
 		var t := board.tile_at(p)
 		t.special = Board.Special.LINE_H if board.rng.randf() < 0.5 else Board.Special.LINE_V
-		var before_cleared: Array = board.cleared_by_kind.duplicate()
 		var steps := board._resolve([p], [board._activation_for(p, t)])
 		var gained := 0
 		for s in steps:
 			gained += s.score
-		score += gained
-		collect_from(before_cleared)
+		_record_steps(steps)
 		moves_left -= 1
 		results.append({"pos": p, "id": t.id, "special": t.special, "steps": steps, "score": gained})
 	return results
@@ -161,7 +215,7 @@ func undo_last() -> Dictionary:
 func _save() -> Dictionary:
 	return {
 		"board": board.save_state(), "moves_left": moves_left, "moves_made": moves_made,
-		"score": score, "collected": collected.duplicate(),
+		"score": score, "collected": collected.duplicate(), "progress": _progress.duplicate(), "wax": _wax.duplicate(),
 	}
 
 
@@ -171,4 +225,7 @@ func _load(s: Dictionary) -> void:
 	moves_made = s.moves_made
 	score = s.score
 	collected = s.collected.duplicate()
+	_progress = s.progress.duplicate()
+	_wax = s.wax.duplicate()
+	_sync_wisp_targets()
 	state = "playing"
