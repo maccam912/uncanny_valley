@@ -134,6 +134,8 @@ var _last_offer := {}
 var _pending := ""
 var _debut := ""
 var force_world := 0  # Debug: pretend to be in this world.
+var _bags := {}
+var _last_line := {}
 
 
 func _ready() -> void:
@@ -283,12 +285,29 @@ func praise(n: int, combo: int) -> String:
 
 
 func line(world: int, kind: String) -> String:
+	## Deals Nibs's lines from a shuffled bag so every line in a pool is heard
+	## before any repeats, and never the same line twice in a row. A line that
+	## quotes the player's best score is said once per save: hearing it again
+	## would make it a catchphrase instead of a slip.
 	world = clampi(world, 1, 6)
 	var set: Dictionary = LINES[world]
 	var options: Array = set.get(kind, LINES[1].get(kind, [""]))
+	options = options.filter(func(o: String) -> bool:
+		return not o.contains("{best}") or (int(Save.data.get("best_score", 0)) > 0 and not Save.beat_seen("nibs_best")))
 	if options.is_empty():
 		return ""
-	var s: String = options[randi() % options.size()]
+	var key := "%d:%s" % [world, kind]
+	var bag: Array = _bags.get(key, []).filter(func(o: String) -> bool: return o in options)
+	if bag.is_empty():
+		bag = options.duplicate()
+		bag.shuffle()
+		if bag.size() > 1 and bag.back() == _last_line.get(key, ""):
+			bag.reverse()
+	var s: String = bag.pop_back()
+	_bags[key] = bag
+	_last_line[key] = s
+	if s.contains("{best}"):
+		Save.mark_beat("nibs_best")
 	return fill(s)
 
 

@@ -14,7 +14,21 @@ var sweating := 0.0  # W4: sweats while the player is losing
 var rip_stage := 1  # W5
 var missing_eye := false
 var finger := Vector2.INF
-var bounce := 0.0
+var _hop := -1.0   # Seconds into the current hop; negative when standing.
+
+# The hop: crouch, launch stretch, apex, fall, landing squash, settle.
+# Each key is [seconds, vertical squash], eased between keys. Between the
+# crouch and the landing Nibs is airborne on a smooth arc HOP_HEIGHT px high.
+const HOP_KEYS := [
+	[0.00, 1.00],
+	[0.13, 0.86],
+	[0.20, 1.10],
+	[0.33, 0.98],
+	[0.46, 1.06],
+	[0.53, 0.88],
+	[0.70, 1.00],
+]
+const HOP_HEIGHT := 36.0
 var flat := false  # Finale: snaps back to the W1 sticker when you're winning
 var fixed_portrait: Texture2D
 var bubble: PanelContainer
@@ -50,7 +64,10 @@ func set_world(w: int) -> void:
 
 func _process(delta: float) -> void:
 	t += delta
-	bounce = maxf(0.0, bounce - delta * 3.0)
+	if _hop >= 0.0:
+		_hop += delta
+		if _hop >= HOP_KEYS.back()[0]:
+			_hop = -1.0
 	if Time.get_ticks_msec() / 1000.0 > _pose_until and pose != "idle":
 		pose = "idle"
 	_next_blink -= delta
@@ -70,11 +87,12 @@ func _draw() -> void:
 	var s := minf(box.x / tex_size.x, box.y / tex_size.y)
 	var draw_size := tex_size * s
 	var bob := sin(t * 2.2) * 5.0
-	var squash := 1.0 + 0.12 * sin(bounce * PI) if bounce > 0.0 else 1.0
+	var hop := _hop_shape(_hop)
+	var squash: float = hop.y
 	var breath := 1.0
 	if w >= 4 and w <= 5:
 		breath = 1.0 + 0.022 * sin(t * 1.4)  # W4: a breathing idle
-	var origin := Vector2((box.x - draw_size.x) / 2.0, box.y - draw_size.y + bob - bounce * 30.0)
+	var origin := Vector2((box.x - draw_size.x) / 2.0, box.y - draw_size.y + bob - hop.x)
 	var sc := Vector2(1.0 / squash, squash * breath)
 	var pivot := Vector2(box.x / 2.0, box.y)
 	draw_set_transform(pivot + (origin - pivot) * sc, 0.0, sc)
@@ -161,11 +179,46 @@ func set_pose(p: String, seconds := 1.6) -> void:
 	pose = p
 	_pose_until = Time.get_ticks_msec() / 1000.0 + seconds
 	if p in ["cheer", "celebrate"]:
-		bounce = 1.0
+		hop()
 
 
 func hop() -> void:
-	bounce = 1.0
+	## Starts a hop with a wind-up. A hop asked for mid-air finishes the one in
+	## flight; one asked for while landing crouches from the current squash,
+	## so the body never snaps between poses.
+	if _hop < 0.0:
+		_hop = 0.0
+		return
+	var land: float = HOP_KEYS[5][0]
+	if _hop < land:
+		return
+	var now := _hop_shape(_hop).y
+	var crouch: float = HOP_KEYS[1][0]
+	var best := 0.0
+	for i in 13:
+		var tt := crouch * i / 12.0
+		if absf(_hop_shape(tt).y - now) < absf(_hop_shape(best).y - now):
+			best = tt
+	_hop = best
+
+
+static func _hop_shape(tt: float) -> Vector2:
+	## x: lift in px, y: vertical squash (width is its inverse).
+	if tt < 0.0:
+		return Vector2(0.0, 1.0)
+	for i in range(1, HOP_KEYS.size()):
+		var b: Array = HOP_KEYS[i]
+		if tt <= b[0]:
+			var a: Array = HOP_KEYS[i - 1]
+			var k := smoothstep(0.0, 1.0, (tt - a[0]) / (b[0] - a[0]))
+			var lift := 0.0
+			var up: float = HOP_KEYS[1][0]
+			var down: float = HOP_KEYS[5][0]
+			if tt > up and tt < down:
+				var f := (tt - up) / (down - up)
+				lift = HOP_HEIGHT * 4.0 * f * (1.0 - f)
+			return Vector2(lift, lerpf(a[1], b[1], k))
+	return Vector2(0.0, 1.0)
 
 
 func say(text: String, seconds := 3.2, voice := true) -> void:

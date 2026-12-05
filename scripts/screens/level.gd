@@ -37,6 +37,7 @@ var _cover_pending := false
 var _lucky_watch := 0
 var _since_start := 0.0
 var _attempt := 0
+var _away_since := -1.0
 
 
 func _ready() -> void:
@@ -348,7 +349,18 @@ func _loading_card() -> void:
 	goal.size = Vector2(vw.x, 50)
 	card.add_child(goal)
 	UI.pop_in(art)
-	await get_tree().create_timer(1.5 if n > 3 else 1.1, false).timeout
+	# Long enough to read the tip at a relaxed pace; a tap moves on sooner.
+	var hold := clampf(1.6 + 0.045 * tip.text.length(), 2.4, 4.0)
+	var shown_at := Time.get_ticks_msec() / 1000.0
+	var skip := [false]
+	card.gui_input.connect(func(e: InputEvent) -> void:
+		var pressed: bool = (e is InputEventMouseButton or e is InputEventScreenTouch) and e.pressed
+		if pressed and Time.get_ticks_msec() / 1000.0 - shown_at > 0.6:
+			skip[0] = true)
+	var waited := 0.0
+	while waited < hold and not skip[0]:
+		await get_tree().create_timer(0.05, false).timeout
+		waited += 0.05
 	var tw := card.create_tween()
 	tw.tween_property(card, "modulate:a", 0.0, 0.25)
 	tw.tween_callback(card.queue_free)
@@ -515,7 +527,21 @@ func on_background() -> void:
 	if _self_cascade_running:
 		_self_cascade_running = false
 	if not _over and round_number == 0:
+		# Kept in case the app is closed while away; cleared if they come back.
 		Save.data.left_mid_level = true
+		_away_since = Time.get_ticks_msec() / 1000.0
+
+
+func on_resume() -> void:
+	## Coming back to the same board isn't leaving it. A glance at another
+	## window says nothing; a long absence gets noticed now, not next level.
+	if _away_since < 0.0 or not Save.data.get("left_mid_level", false):
+		return
+	var away := Time.get_ticks_msec() / 1000.0 - _away_since
+	_away_since = -1.0
+	Save.data.left_mid_level = false
+	if away >= 20.0 and world >= 2 and not _over and _playing:
+		nibs.say("Where did you go? I waited." if world < 4 else Director.fill("You left, {name}. I counted."), 3.0)
 
 
 func on_back() -> void:

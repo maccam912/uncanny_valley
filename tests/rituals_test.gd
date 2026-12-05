@@ -89,7 +89,7 @@ func _starting_boosters() -> void:
 		check(card.booster == "", "a new card defaults to no booster")
 		await _tap(card, "%s  ×%d" % [booster, count])
 		await _tap(card, "Play!")
-		await _frames(210)
+		await _until_playing()
 		var level = app.screen
 		check(app.screen_name == "level" and level._playing, "map launched a playable board")
 		check(save.booster_count(booster) == count - 1, "only the chosen %s was spent" % booster)
@@ -127,7 +127,7 @@ func _firing_swap(b: Board, p: Vector2i) -> Dictionary:
 
 func _ad() -> void:
 	app.go("level", {"n": 1}, false)
-	await _frames(210)
+	await _until_playing()
 	var level = app.screen
 	level.session.moves_left = 1
 	level.def.goals[0].target = 999999
@@ -223,3 +223,14 @@ func _click_at(pos: Vector2) -> void:
 func _frames(count: int) -> void:
 	for i in count:
 		await process_frame
+
+
+func _until_playing(limit := 900) -> void:
+	## The loading card holds as long as its tip needs, so wait for the board
+	## to accept input rather than counting a fixed number of frames.
+	for i in limit:
+		var s = app.screen
+		if s != null and app.screen_name == "level" and s.get("_playing") and not s.board_view.busy:
+			break
+		await process_frame
+	await _frames(2)

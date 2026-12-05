@@ -21,7 +21,7 @@ func run() -> void:
 	check(app.has_popup() and _button(app.popup_root, "Play!") != null, "empty hearts allow level entry")
 	check(save.data.consent == 0 and save.data.lives == 0, "entry needs no gift or consent")
 	await _press(app.popup_root, "Play!")
-	await _frames(200)
+	await _until_playing()
 	await _lose_and_retry(0)
 	check(save.data.lives == 0 and save.data.consent == 0, "retry at zero hearts is immediate and free")
 	app.queue_free()
@@ -64,7 +64,7 @@ func _play_round(ending: String) -> void:
 	check(app.screen.door_rect.size == Vector2.ZERO, ending + " closes the finale route")
 	await _press(app.screen, caption)
 	await _press(app.popup_root, "Play!")
-	await _frames(200)
+	await _until_playing()
 	check(app.screen_name == "level", ending + " launches from the start card")
 	if app.screen_name != "level":
 		return
@@ -125,7 +125,7 @@ func _lose_and_retry(round_number: int) -> void:
 	check(level.session.state == "failed" and app.has_popup(), "running out of moves ends the attempt")
 	await _frames(40)
 	await _press(app.popup_root, "Try again")
-	await _frames(200)
+	await _until_playing()
 	check(app.screen_name == "level" and app.screen.round_number == round_number and app.screen._attempt == 1,
 			"retry restarts the same board")
 
@@ -164,3 +164,14 @@ func _tap(point: Vector2) -> void:
 func _frames(count: int) -> void:
 	for i in count:
 		await process_frame
+
+
+func _until_playing(limit := 900) -> void:
+	## The loading card holds as long as its tip needs, so wait for the board
+	## to accept input rather than counting a fixed number of frames.
+	for i in limit:
+		var s = app.screen
+		if s != null and app.screen_name == "level" and s.get("_playing") and not s.board_view.busy:
+			break
+		await process_frame
+	await _frames(2)

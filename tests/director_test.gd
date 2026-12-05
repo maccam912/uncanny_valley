@@ -43,7 +43,28 @@ func run() -> void:
 		check(not director.roll(id, 29), "ending suppresses cue: " + id)
 
 	save.data.ending = ""
+	_nibs_lines(director, save)
 	await _rapid_swaps()
+
+
+func _nibs_lines(director, save) -> void:
+	# A player on W2 used to hear "Your best score is ... I remember." at the
+	# start of level after level. It is a slip: once per save, then gone.
+	save.data.best_score = 4200
+	var heard := 0
+	var previous := ""
+	for i in 40:
+		var s: String = director.line(2, "start")
+		check(s != previous, "W2 start line never repeats back to back")
+		previous = s
+		if s.contains("I remember"):
+			heard += 1
+	check(heard == 1, "best-score line said once, heard %d" % heard)
+	# Every line in a pool comes round before any repeats.
+	var seen := {}
+	for i in director.LINES[4].start.size():
+		seen[director.line(4, "start")] = true
+	check(seen.size() == director.LINES[4].start.size(), "W4 start lines all dealt before a repeat")
 
 
 func _rapid_swaps() -> void:
