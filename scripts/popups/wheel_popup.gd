@@ -1,0 +1,130 @@
+class_name WheelPopup
+extends Modal
+## Lucky wheel. From World 3 the slices fade to blank one at a time until a
+## single slice is left, and it always lands there.
+
+const PRIZES := [["50", 50], ["Life", 0], ["100", 100], ["25", 25], ["Lantern", 0], ["200", 200], ["Life", 0], ["75", 75]]
+const LAST := 5  # the slice that survives
+
+var _wheel: Control
+var _disc: TextureRect
+var _labels: Array = []
+var _spin: Button
+var _spinning := false
+var _blank := 0
+var _last_tick := 0
+
+
+func build() -> void:
+	width = 640
+	var world := Save.current_world()
+	var haunted: bool = world >= 3 and Save.data.get("ending", "") != "out"
+	if haunted:
+		_blank = clampi(int(Save.data.wheel_spins) - 1 + (world - 3) * 2, 0, 7)
+	title("Lucky Wheel!", 48)
+	_wheel = Control.new()
+	_wheel.custom_minimum_size = Vector2(460, 480)
+	_wheel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	box.add_child(_wheel)
+	_disc = UI.texture_rect("ui/lucky_wheel/wheel", Vector2(440, 440))
+	_disc.position = Vector2(10, 30)
+	_disc.pivot_offset = Vector2(220, 220)
+	_wheel.add_child(_disc)
+	var order := _fade_order()
+	for i in 8:
+		if order.find(i) < _blank:
+			_blank_slice(i)
+	for i in 8:
+		var a := deg_to_rad(-90.0 + 22.5 + 45.0 * i)
+		var l := UI.label(PRIZES[i][0], 26, UI.CREAM, UI.PLUM, 8)
+		l.size = Vector2(120, 40)
+		l.pivot_offset = Vector2(60, 20)
+		l.position = Vector2(220, 220) + Vector2(cos(a), sin(a)) * 140.0 - Vector2(60, 20)
+		l.rotation = a + PI / 2.0
+		_disc.add_child(l)
+		_labels.append(l)
+		if order.find(i) < _blank:
+			l.text = ""
+	var ptr := UI.texture_rect("ui/lucky_wheel/pointer", Vector2(80, 80))
+	ptr.position = Vector2(190, -6)
+	_wheel.add_child(ptr)
+	var free_today: bool = Save.data.wheel_last != Save.today()
+	if free_today:
+		_spin = add_button("Spin!", "primary", null, 300)
+		# Don't close on press: spin first.
+		for c in _spin.pressed.get_connections():
+			_spin.pressed.disconnect(c.callable)
+		_spin.pressed.connect(func(): Sfx.tap())
+		_spin.pressed.connect(_do_spin)
+	else:
+		text("Next free spin tomorrow!", 26)
+	add_button("Close", "secondary", null, 300)
+
+
+func _fade_order() -> Array:
+	var o := [0, 2, 4, 6, 1, 3, 7, 5]
+	return o
+
+
+func _blank_slice(i: int) -> void:
+	var shade := Polygon2D.new()
+	var pts := PackedVector2Array([Vector2(220, 220)])
+	for k in 9:
+		var a := deg_to_rad(-90.0 + 45.0 * i + 45.0 * k / 8.0)
+		pts.append(Vector2(220, 220) + Vector2(cos(a), sin(a)) * 196.0)
+	shade.polygon = pts
+	shade.color = Color(0.93, 0.9, 0.88)
+	_disc.add_child(shade)
+
+
+func _do_spin() -> void:
+	if _spinning:
+		return
+	_spinning = true
+	_spin.disabled = true
+	Save.data.wheel_last = Save.today()
+	Save.data.wheel_spins = int(Save.data.wheel_spins) + 1
+	var target: int
+	if _blank > 0:
+		target = LAST
+		Save.say_yes("wheel")
+	else:
+		target = randi() % 8
+	# Slice i is centred at -90+22.5+45i degrees; the pointer is at -90.
+	var land := -(22.5 + 45.0 * target) + randf_range(-14.0, 14.0)
+	var final := deg_to_rad(360.0 * 6 + land)
+	var tw := create_tween()
+	tw.tween_property(_disc, "rotation", final, 4.2).set_trans(Tween.TRANS_QUART).set_ease(Tween.EASE_OUT)
+	await tw.finished
+	Sfx.play("wheel_land")
+	var p: Array = PRIZES[target]
+	var l: Label = _labels[target]
+	l.pivot_offset = l.size / 2.0
+	var bump := l.create_tween()
+	bump.tween_property(l, "scale", Vector2(1.5, 1.5), 0.15)
+	bump.tween_property(l, "scale", Vector2.ONE, 0.3)
+	if _blank > 0 and target == LAST:
+		if _blank >= 7:
+			App.app.toast("It always lands here.", UI.CREAM, 1.6)
+		else:
+			App.app.toast("Lucky you!", UI.GOLD, 1.2)
+	match p[0]:
+		"Life":
+			Save.data.lives = mini(5, int(Save.data.lives) + 1)
+			App.app.toast("+1 life!", UI.PINK, 1.2)
+		"Lantern":
+			App.app.toast("Lantern booster!", UI.GOLD, 1.2)
+		_:
+			Save.data.coins = int(Save.data.coins) + int(p[1])
+			Sfx.play("coin")
+			App.app.toast("+%d coins!" % int(p[1]), UI.GOLD, 1.2)
+	Save.save_game()
+
+
+func _process(_delta: float) -> void:
+	if not _spinning or _disc == null:
+		return
+	var slice := int(floor(rad_to_deg(_disc.rotation) / 45.0))
+	if slice != _last_tick:
+		_last_tick = slice
+		Sfx.play("wheel_tick", randf_range(0.95, 1.08), -8.0)

@@ -1,0 +1,77 @@
+extends "res://tests/test_base.gd"
+## Loads every script so parse and compile errors fail the suite, then boots
+## the app and opens each screen and popup once to catch errors in _ready.
+
+const SCREENS := ["warning", "terms", "splash", "title", "map", "level", "finale", "ending"]
+const POPUPS := ["SettingsPopup", "AdPlayer", "CharmBook", "DailyPopup", "WheelPopup", "PiggyPopup",
+	"RatePopup", "NotifyPopup", "PactPopup", "LivesPopup", "NamePopup", "LevelStartPopup", "PausePopup"]
+
+
+func run() -> void:
+	var paths: Array[String] = []
+	_collect("res://scripts", paths)
+	for p in paths:
+		var s = load(p)
+		check(s != null and s is Script and s.can_instantiate(), "script compiles: " + p)
+	check(root.has_node("Save") and root.has_node("Sfx") and root.has_node("Director"), "autoloads present")
+	var main: Control = load("res://main.tscn").instantiate()
+	root.add_child(main)
+	await _frames(3)
+	var app = main
+	for name in SCREENS:
+		if not FileAccess.file_exists("res://scripts/screens/%s.gd" % name):
+			check(false, "screen exists: " + name)
+			continue
+		app.go(name, {"n": 1} if name == "level" else {}, false)
+		await _frames(4)
+		check(app.screen_name == name and is_instance_valid(app.screen), "screen opens: " + name)
+	app.go("map", {}, false)
+	await _frames(3)
+	for cls in POPUPS:
+		var script: Script = _class_script(cls)
+		if script == null:
+			check(false, "popup class exists: " + cls)
+			continue
+		var p = script.new()
+		app.open_popup(p)
+		await _frames(3)
+		check(is_instance_valid(p) and p.is_inside_tree(), "popup opens: " + cls)
+		p.queue_free()
+		await _frames(1)
+	# Tear down so nothing is reported as leaked at exit.
+	for c in app.popup_root.get_children():
+		c.queue_free()
+	main.queue_free()
+	await _frames(3)
+	root.theme = null
+	# Loaded dynamically: a static reference would compile these before the autoloads exist.
+	var ui_script: Script = load("res://scripts/ui/ui.gd")
+	ui_script.set("theme", null)
+	var art_script: Script = load("res://scripts/ui/art.gd")
+	art_script.get("_cache").clear()
+	art_script.get("_fonts").clear()
+	load("res://scripts/main.gd").set("app", null)
+	root.get_node("Sfx").shutdown()
+	ui_script = null
+	art_script = null
+	await _frames(2)
+
+
+func _frames(n: int) -> void:
+	for i in n:
+		await process_frame
+
+
+func _class_script(cls: String) -> Script:
+	for c in ProjectSettings.get_global_class_list():
+		if c["class"] == cls:
+			return load(c["path"])
+	return null
+
+
+func _collect(dir: String, out: Array[String]) -> void:
+	for f in DirAccess.get_files_at(dir):
+		if f.ends_with(".gd"):
+			out.append(dir + "/" + f)
+	for d in DirAccess.get_directories_at(dir):
+		_collect(dir + "/" + d, out)

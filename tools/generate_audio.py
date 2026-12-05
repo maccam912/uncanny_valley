@@ -48,8 +48,8 @@ EFFECTS = {
     "hand_fire": (1.2, False, "A large leathery hand grabbing and squeezing tight with a knuckle crunch, creepy, close."),
     # Hint, UI
     "hint": (1.0, False, "Gentle twinkling hint chime, two soft rising notes, cute and inviting."),
-    "tap": (0.3, False, f"Soft bubbly UI button tap click, {CUTE}."),
-    "back": (0.4, False, f"Soft descending bubbly UI back button click, {CUTE}."),
+    "tap": (0.5, False, f"Soft bubbly UI button tap click, {CUTE}."),
+    "back": (0.5, False, f"Soft descending bubbly UI back button click, {CUTE}."),
     "open": (0.6, False, f"Popup window opening, quick soft whoosh with a sparkle, {CUTE}."),
     "close": (0.5, False, f"Popup window closing, soft quick swoosh down, {CUTE}."),
     # Level flow and results
@@ -59,10 +59,10 @@ EFFECTS = {
     "star": (0.9, False, "Bright sparkly star award ding with shimmer, single star."),
     "star_blink": (0.5, False, "Tiny soft wet eyelid blink, one small click, quiet."),
     "eye_close": (0.8, False, "Soft wet squelchy eyelid slowly closing, quiet and unsettling."),
-    "seal_tick": (0.3, False, "Single dry tick of a small mechanical counter wheel, quiet."),
+    "seal_tick": (0.5, False, "Single dry tick of a small mechanical counter wheel, quiet."),
     # Rewards
     "claim": (1.2, False, "Cheerful reward claim jingle with coins and sparkles."),
-    "wheel_tick": (0.3, False, "Single plastic prize wheel clicker tick, short."),
+    "wheel_tick": (0.5, False, "Single plastic prize wheel clicker tick, short."),
     "wheel_land": (1.4, False, "Prize wheel stops, two bright ding chimes of a win."),
     "coin": (0.5, False, "Small gold coin clink, single."),
     "piggy_crack": (1.4, False, "Ceramic piggy bank cracking and breaking open with coins spilling out."),
@@ -166,7 +166,13 @@ def make_effect(dst, seconds, loop, prompt, key):
     audio = post("https://api.elevenlabs.io/v1/sound-generation?output_format=mp3_44100_128", body, key)
     tmp = dst.with_suffix(".part")
     tmp.write_bytes(audio)
-    tmp.replace(dst)
+    if loop:
+        tmp.replace(dst)
+        return
+    # One-shots: trim the dead air ElevenLabs leaves around short sounds so taps feel instant.
+    ffmpeg("-f", "mp3", "-i", tmp, "-af", "silenceremove=start_periods=1:start_threshold=-50dB,"
+           "areverse,silenceremove=start_periods=1:start_threshold=-55dB,areverse", "-b:a", "128k", "-f", "mp3", dst)
+    tmp.unlink()
 
 
 def make_line(dst, voice, text, pitch, key):

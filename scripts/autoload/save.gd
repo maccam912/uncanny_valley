@@ -154,6 +154,8 @@ func record_win(n: int, stars: int, score: int) -> void:
 	data.win_streak = int(data.win_streak) + 1
 	data.loss_streak = 0
 	data.event_hours_off = int(data.event_hours_off) + 1
+	data.coins = int(data.coins) + 10 * stars
+	data.piggy = int(data.piggy) + 15 + 10 * stars
 	save_game()
 
 

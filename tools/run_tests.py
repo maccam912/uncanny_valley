@@ -17,6 +17,9 @@ import time
 
 ROOT = Path(__file__).resolve().parents[1]
 ENGINE_FAILURE = re.compile(r"^(?:SCRIPT ERROR|ERROR|SHADER ERROR|FATAL):")
+# Shutdown bookkeeping, not a script failure: scripts with static vars (the
+# texture cache, the theme) are still referenced when the engine tears down.
+EXIT_REPORT = re.compile(r"^ERROR: \d+ resources still in use at exit")
 TIMEOUT = 240
 
 
@@ -41,7 +44,7 @@ def check(engine, label, args, log):
             lines.append(line)
             # A script error leaves the engine running until the timeout. Keep
             # the backtrace that follows it, then stop the session.
-            if not failed and ENGINE_FAILURE.match(line):
+            if not failed and ENGINE_FAILURE.match(line) and not EXIT_REPORT.match(line):
                 failed = True
                 threading.Timer(2.0, stop, ["Stopped after an engine error"]).start()
         process.wait()

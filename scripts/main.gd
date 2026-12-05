@@ -1,3 +1,258 @@
+class_name App
 extends Control
+## Root of the game: routes between screens, owns the popup, toast, glitch and
+## fade layers, and handles the phone's lifecycle (back button, backgrounding).
+
+static var app: App
+
+var screen: Control
+var screen_name := ""
+var popup_root: Control
+var toast_root: Control
+var glitch_rect: ColorRect
+var glitch_mat: ShaderMaterial
+var fade: ColorRect
+var args := {}
+var _glitch_tween: Tween
+var _busy := false
+
+
 func _ready() -> void:
+	app = self
+	get_tree().root.theme = UI.make_theme()
+	get_tree().set_auto_accept_quit(false)
+	get_tree().set_quit_on_go_back(false)
+	_parse_args()
+	set_anchors_preset(Control.PRESET_FULL_RECT)
+	var bg := ColorRect.new()
+	bg.color = Color("f7dff0")
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(bg)
+
+	var popups := CanvasLayer.new()
+	popups.layer = 10
+	add_child(popups)
+	popup_root = Control.new()
+	popup_root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	popup_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	popups.add_child(popup_root)
+	toast_root = Control.new()
+	toast_root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	toast_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	popups.add_child(toast_root)
+
+	var glitch_layer := CanvasLayer.new()
+	glitch_layer.layer = 50
+	add_child(glitch_layer)
+	glitch_rect = ColorRect.new()
+	glitch_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+	glitch_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	glitch_mat = ShaderMaterial.new()
+	glitch_mat.shader = load("res://scripts/shaders/glitch.gdshader")
+	glitch_rect.material = glitch_mat
+	glitch_rect.visible = false
+	glitch_layer.add_child(glitch_rect)
+
+	var fade_layer := CanvasLayer.new()
+	fade_layer.layer = 60
+	add_child(fade_layer)
+	fade = ColorRect.new()
+	fade.color = Color.BLACK
+	fade.set_anchors_preset(Control.PRESET_FULL_RECT)
+	fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	fade.modulate.a = 0.0
+	fade_layer.add_child(fade)
+
+	Save.data.sessions = int(Save.data.get("sessions", 0)) + 1
+	Save.refresh_lives()
 	print("Uncanny Valley | ready")
+	if Save.test_mode and not args.has("screen") and not args.has("level"):
+		return
+	go(_first_screen(), {}, false)
+
+
+func _parse_args() -> void:
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--") and "=" in a:
+			var kv := a.substr(2).split("=", true, 1)
+			args[kv[0]] = kv[1]
+		elif a.begins_with("--"):
+			args[a.substr(2)] = "1"
+	if args.has("reset"):
+		Save.reset_all()
+	if args.has("unlock"):
+		# Debug: pretend every level before this one is cleared.
+		var to := int(args.unlock)
+		for n in range(1, to):
+			if not Save.is_cleared(n):
+				Save.data.cleared.append(n)
+				Save.data.stars[str(n)] = 3
+		Save.data.unlocked = to
+		Save.data.warning_seen = true
+		Save.data.terms_accepted = true
+		if Save.data.name == "":
+			Save.data.name = "Tester"
+		var letters := ""
+		for i in Levels.CHARM_LEVELS.size():
+			if Levels.CHARM_LEVELS[i] < to:
+				letters += Levels.CHARM_WORD[i]
+		Save.data.letters = letters
+		Save.save_game()
+
+
+func _first_screen() -> String:
+	if args.has("level"):
+		return "level"
+	if args.has("screen"):
+		return args.screen
+	if not bool(Save.data.warning_seen):
+		return "warning"
+	if not bool(Save.data.terms_accepted):
+		return "terms"
+	return "splash"
+
+
+func go(name: String, params := {}, with_fade := true) -> void:
+	if _busy:
+		return
+	_busy = true
+	if name == "level" and not params.has("n"):
+		params["n"] = int(args.get("level", Save.data.unlocked))
+	if with_fade:
+		var tw := create_tween()
+		tw.tween_property(fade, "modulate:a", 1.0, 0.22)
+		await tw.finished
+	for c in popup_root.get_children():
+		c.queue_free()
+	if screen != null:
+		screen.queue_free()
+		screen = null
+	var script_path := "res://scripts/screens/%s.gd" % name
+	var s: Control = load(script_path).new()
+	s.set_anchors_preset(Control.PRESET_FULL_RECT)
+	s.set_meta("params", params)
+	screen_name = name
+	screen = s
+	add_child(s)
+	move_child(s, 1)
+	if with_fade:
+		var tw2 := create_tween()
+		tw2.tween_property(fade, "modulate:a", 0.0, 0.3)
+	_busy = false
+
+
+func open_popup(p: Control) -> Control:
+	popup_root.add_child(p)
+	return p
+
+
+func has_popup() -> bool:
+	for c in popup_root.get_children():
+		if not c.is_queued_for_deletion():
+			return true
+	return false
+
+
+func toast(text: String, color := UI.CREAM, hold := 1.6, y := 0.22) -> void:
+	var l := UI.label(text, 40, color, UI.PLUM, 12)
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.custom_minimum_size = Vector2(620, 0)
+	toast_root.add_child(l)
+	await get_tree().process_frame
+	l.position = Vector2((size.x - l.size.x) / 2.0, size.y * y)
+	l.pivot_offset = l.size / 2.0
+	UI.pop_in(l)
+	var tw := l.create_tween()
+	tw.tween_interval(hold)
+	tw.tween_property(l, "modulate:a", 0.0, 0.4)
+	tw.tween_callback(l.queue_free)
+
+
+# ------------------------------------------------------------ glitches
+
+func glitch(kind: String, seconds := 0.4, strength := 1.0) -> void:
+	if bool(Save.setting("reduce_flash")) and kind in ["tear", "palette"]:
+		strength *= 0.4
+	if _glitch_tween and _glitch_tween.is_valid():
+		_glitch_tween.kill()
+	glitch_rect.visible = true
+	glitch_mat.set_shader_parameter("screen_size", size)
+	glitch_mat.set_shader_parameter("time_seed", randf() * 100.0)
+	var p := {"block": 1.0, "aberration": 0.0, "true_palette": 0.0, "jitter": 0.0, "vignette": 0.0}
+	match kind:
+		"lowres":
+			p.block = lerpf(6.0, 18.0, strength)
+			p.true_palette = 0.25 * strength
+		"palette":
+			p.true_palette = 0.85 * strength
+			p.vignette = 0.6
+		"tear":
+			p.jitter = 0.08 * strength
+			p.aberration = 6.0 * strength
+		"crash":
+			p.jitter = 0.2
+			p.aberration = 14.0
+			p.block = 4.0
+	for k in p.keys():
+		glitch_mat.set_shader_parameter(k, p[k])
+	_glitch_tween = create_tween()
+	_glitch_tween.tween_interval(seconds)
+	_glitch_tween.tween_callback(func(): glitch_rect.visible = false)
+
+
+func set_persistent_tint(amount: float) -> void:
+	## World 6: the true palette shows through everything a little.
+	if amount <= 0.0:
+		glitch_rect.visible = false
+		return
+	glitch_rect.visible = true
+	glitch_mat.set_shader_parameter("screen_size", size)
+	glitch_mat.set_shader_parameter("block", 1.0)
+	glitch_mat.set_shader_parameter("aberration", 0.0)
+	glitch_mat.set_shader_parameter("jitter", 0.0)
+	glitch_mat.set_shader_parameter("true_palette", amount)
+	glitch_mat.set_shader_parameter("vignette", amount)
+
+
+func black(alpha: float, seconds := 0.0) -> void:
+	if seconds <= 0.0:
+		fade.modulate.a = alpha
+		return
+	create_tween().tween_property(fade, "modulate:a", alpha, seconds)
+
+
+# ------------------------------------------------------------ lifecycle
+
+func _notification(what: int) -> void:
+	match what:
+		NOTIFICATION_WM_GO_BACK_REQUEST:
+			_on_back()
+		NOTIFICATION_WM_CLOSE_REQUEST:
+			_leaving()
+			get_tree().quit()
+		NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_APPLICATION_FOCUS_OUT:
+			_leaving()
+		NOTIFICATION_APPLICATION_RESUMED, NOTIFICATION_APPLICATION_FOCUS_IN:
+			if screen != null and screen.has_method("on_resume"):
+				screen.on_resume()
+
+
+func _leaving() -> void:
+	Save.data.last_played = int(Time.get_unix_time_from_system())
+	if screen != null and screen.has_method("on_background"):
+		screen.on_background()
+	Save.save_game()
+
+
+func _on_back() -> void:
+	if has_popup():
+		var top: Control = popup_root.get_child(popup_root.get_child_count() - 1)
+		if top.has_method("close"):
+			top.close()
+		return
+	if screen != null and screen.has_method("on_back"):
+		screen.on_back()
+	else:
+		_leaving()
+		get_tree().quit()
