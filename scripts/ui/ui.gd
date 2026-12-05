@@ -129,6 +129,20 @@ static func body(text: String, size := 28, color := INK) -> Label:
 	return l
 
 
+static func fit_text(l: Label, box: Vector2, largest: int, smallest: int) -> int:
+	## Picks the largest font size at which the label's wrapped text fits box.
+	var font: Font = l.get_theme_font("font")
+	var size := largest
+	while size > smallest:
+		var need := font.get_multiline_string_size(l.text, HORIZONTAL_ALIGNMENT_CENTER, box.x, size,
+			-1, TextServer.BREAK_MANDATORY | TextServer.BREAK_WORD_BOUND | TextServer.BREAK_ADAPTIVE)
+		if need.y <= box.y and need.x <= box.x:
+			break
+		size -= 1
+	l.add_theme_font_size_override("font_size", size)
+	return size
+
+
 static func button(text: String, kind := "primary", width := 360) -> Button:
 	var b := Button.new()
 	b.text = text

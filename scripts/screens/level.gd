@@ -328,9 +328,17 @@ func _loading_card() -> void:
 	art.position = Vector2((vw.x - 680) / 2.0, vw.y * 0.5 - 170)
 	card.add_child(art)
 	var tip := UI.body(Director.tip(world) if Director.unlocked("loading_tips", n) or world == 1 else Director.tip(1), 30, UI.INK)
-	tip.position = Vector2((vw.x - 520) / 2.0, vw.y * 0.5 - 60)
-	tip.size = Vector2(520, 120)
+	# The cream banner is the lower part of the art (x 80-920, y 232-374 of
+	# 1000x500). Keep the tip inside it, shrinking the font if it would wrap
+	# past the banner.
+	var k := 680.0 / 1000.0
+	var inner := Rect2(art.position + Vector2(80, 232) * k, Vector2(840, 142) * k)
+	tip.position = inner.position
+	tip.size = inner.size
 	tip.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	tip.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	tip.clip_text = true
+	UI.fit_text(tip, inner.size, 30, 18)
 	card.add_child(tip)
 	var head := UI.label(Levels.WORLD_NAMES[world - 1] if Levels.local_of(n) != 0 else "", 40, UI.PINK, UI.PLUM, 12)
 	head.position = Vector2(0, vw.y * 0.5 - 280)

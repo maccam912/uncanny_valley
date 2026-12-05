@@ -44,7 +44,22 @@ func run() -> void:
 
 	save.data.ending = ""
 	_nibs_lines(director, save)
+	_tips_fit(director)
 	await _rapid_swaps()
+
+
+func _tips_fit(director) -> void:
+	# The loading card's banner is 571 x 97 px. Every tip must fit inside it
+	# at a readable size instead of spilling over the border.
+	var ui = load("res://scripts/ui/ui.gd")
+	var box := Vector2(840, 142) * 0.68
+	for world_tips in director.TIPS:
+		for t in world_tips:
+			var l: Label = ui.body(t, 30, ui.INK)
+			var size: int = ui.fit_text(l, box, 30, 18)
+			var need: Vector2 = l.get_theme_font("font").get_multiline_string_size(t, HORIZONTAL_ALIGNMENT_CENTER, box.x, size)
+			check(size >= 24 and need.y <= box.y, "tip fits its banner at %dpx: %s" % [size, t])
+			l.free()
 
 
 func _nibs_lines(director, save) -> void:
