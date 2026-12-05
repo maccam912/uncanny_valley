@@ -44,7 +44,7 @@ func _ready() -> void:
 		line.offset_bottom = -80
 		add_child(line)
 	var gear := UI.icon_button("ui/controls/settings", 84)
-	gear.position = Vector2(24, 24)
+	gear.position = UI.safe_rect(get_viewport()).position + Vector2(24, 24)
 	gear.pressed.connect(func(): App.app.open_popup(SettingsPopup.new()))
 	add_child(gear)
 	var ver := UI.label(_version(), 18, Color(1, 1, 1, 0.6), UI.PLUM, 0)
@@ -60,6 +60,13 @@ func _ready() -> void:
 	add_child(ver)
 	Sfx.music("title" if ending != "sealed" and ending != "never" else "w1")
 	Sfx.ambience("amb_meadow")
+	# The permission was for notes on the next visit, not OS notifications.
+	var due := int(Save.data.out_note_due)
+	if ending == "out" and Save.data.notify_allowed and due > 0 and Time.get_unix_time_from_system() >= due:
+		Save.data.out_note_due = 0
+		Save.save_game()
+		Sfx.play("notify")
+		App.app.toast("A postcard\nIt looks smaller from out here. — Nibs", UI.CREAM, 4.0, 0.56)
 
 
 func _version() -> String:

@@ -16,6 +16,8 @@ var args := {}
 var _glitch_tween: Tween
 var _persistent_tint := 0.0
 var _busy := false
+var _suspended := false
+var _unfocused := false
 
 
 func _ready() -> void:
@@ -176,8 +178,9 @@ func toast(text: String, color := UI.CREAM, hold := 1.6, y := 0.22) -> void:
 # ------------------------------------------------------------ glitches
 
 func glitch(kind: String, seconds := 0.4, strength := 1.0) -> void:
-	if bool(Save.setting("reduce_flash")) and kind in ["tear", "palette"]:
-		strength *= 0.4
+	if bool(Save.setting("reduce_flash")):
+		# Keep the scripted sound and persistent world tint, not the flash.
+		return
 	if _glitch_tween and _glitch_tween.is_valid():
 		_glitch_tween.kill()
 	glitch_rect.visible = true
@@ -244,10 +247,16 @@ func _notification(what: int) -> void:
 		NOTIFICATION_WM_CLOSE_REQUEST:
 			_leaving()
 			get_tree().quit()
-		NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_APPLICATION_FOCUS_OUT:
-			_leaving()
-		NOTIFICATION_APPLICATION_RESUMED, NOTIFICATION_APPLICATION_FOCUS_IN:
-			if screen != null and screen.has_method("on_resume"):
+		NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_APPLICATION_RESUMED, NOTIFICATION_APPLICATION_FOCUS_IN:
+			var was_away := _suspended or _unfocused
+			match what:
+				NOTIFICATION_APPLICATION_PAUSED: _suspended = true
+				NOTIFICATION_APPLICATION_RESUMED: _suspended = false
+				NOTIFICATION_APPLICATION_FOCUS_OUT: _unfocused = true
+				NOTIFICATION_APPLICATION_FOCUS_IN: _unfocused = false
+			if not was_away and (_suspended or _unfocused):
+				_leaving()
+			elif was_away and not (_suspended or _unfocused) and screen != null and screen.has_method("on_resume"):
 				screen.on_resume()
 
 

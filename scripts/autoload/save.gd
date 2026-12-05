@@ -27,7 +27,7 @@ func defaults() -> Dictionary:
 		"stars": {},
 		"best": {},
 		"cleared": [],
-		"extra_seals_broken": 0,  # the piggy bank cracks one early
+		"precracked_level": 0,  # the bank may open the current board’s seal once
 		"consent": 0,
 		"consent_log": [],
 		"declined": [],
@@ -64,6 +64,7 @@ func defaults() -> Dictionary:
 		"notify_allowed": false,
 		"note_session": 0,
 		"last_note_day": "",
+		"out_note_due": 0,
 		"terms_updated_accepted": false,
 		"pact_tiers": 0,
 		"ads_watched": 0,
@@ -92,6 +93,11 @@ func load_game() -> void:
 	var parsed = JSON.parse_string(f.get_as_text())
 	if typeof(parsed) != TYPE_DICTIONARY:
 		return
+	_restore(parsed)
+
+
+func _restore(parsed: Dictionary) -> void:
+	data = defaults()
 	for k in parsed.keys():
 		if k == "settings" and typeof(parsed[k]) == TYPE_DICTIONARY:
 			for sk in parsed[k].keys():
@@ -99,12 +105,26 @@ func load_game() -> void:
 		else:
 			data[k] = parsed[k]
 	# JSON brings numbers back as floats.
-	for k in ["unlocked", "coins", "lives", "piggy", "consent", "match_total", "login_day", "offering_day", "finale_board", "finale_seals", "extra_seals_broken", "pact_tiers", "event_hours_off"]:
+	for k in ["unlocked", "coins", "lives", "piggy", "consent", "match_total", "login_day", "offering_day", "finale_board", "finale_seals", "precracked_level", "pact_tiers", "event_hours_off"]:
 		data[k] = int(data[k])
+
+	# Old banks subtracted a lifetime total. Attribute at most one outstanding
+	# crack to the current board; keep all earned coins and invitations.
+	if data.erase("extra_seals_broken") and int(parsed.extra_seals_broken) > 0:
+		precrack_next()
+	for key in ["login_last", "wheel_last"]:
+		if data[key] == today():
+			data[key] = ritual_stamp()
+
+
+func flush_matches() -> void:
+	if _dirty:
+		save_game()
 
 
 func save_game() -> void:
 	if test_mode:
+		_dirty = false
 		return
 	# A match can be recorded just as the app is suspended. Keep the last
 	# complete save until all of the replacement has been written.
@@ -118,6 +138,7 @@ func save_game() -> void:
 	if written:
 		var err := DirAccess.rename_absolute(pending, PATH)
 		if err == OK:
+			_dirty = false
 			return
 		push_warning("Could not replace the save file: " + error_string(err))
 	else:
@@ -156,8 +177,21 @@ func cleared_count() -> int:
 func seals_left() -> int:
 	if data.ending in ["sealed", "never"]:
 		return Levels.COUNT
-	## The honest seal count: sixty, minus every cleared level, minus piggy cracks.
-	return maxi(0, 60 - cleared_count() - int(data.extra_seals_broken))
+	return Levels.COUNT - cleared_count() - int(int(data.precracked_level) > 0)
+
+
+func can_precrack() -> bool:
+	var n := int(data.unlocked)
+	# World finales keep their scripted break. Replaying for coins cannot
+	# stockpile cracks against levels the player has never reached.
+	return data.ending == "" and n >= 21 and n < Levels.COUNT and Levels.local_of(n) != 10 and not is_cleared(n) and int(data.precracked_level) == 0
+
+
+func precrack_next() -> bool:
+	if not can_precrack():
+		return false
+	data.precracked_level = int(data.unlocked)
+	return true
 
 
 func stars_for(n: int) -> int:
@@ -173,6 +207,8 @@ func record_postgame_win(round_number: int, stars: int, score: int) -> void:
 
 
 func record_win(n: int, stars: int, score: int) -> void:
+	if int(data.precracked_level) == n:
+		data.precracked_level = 0
 	if not is_cleared(n):
 		data.cleared.append(n)
 	data.stars[str(n)] = maxi(stars_for(n), stars)
@@ -199,7 +235,7 @@ func record_matches(by_kind: Array, matches: int) -> void:
 	data.match_total = int(data.match_total) + matches
 	for k in Board.KINDS:
 		data.matches_by_kind[k] = int(data.matches_by_kind[k]) + int(by_kind[k])
-	save_game()
+	_dirty = true
 
 
 func booster_count(booster: String) -> int:
@@ -281,3 +317,15 @@ func spend_life() -> void:
 func today() -> String:
 	var d := Time.get_date_dict_from_system()
 	return "%04d-%02d-%02d" % [d.year, d.month, d.day]
+
+
+func ritual_stamp() -> String:
+	# Three new clears make a valley day. Real return visits still count,
+	# and the first offering is available when the calendar turns at W3.
+	var cleared := cleared_count()
+	var day := cleared / 3 if cleared < 20 else 7 + (cleared - 20) / 3
+	return "%s@%d" % [today(), day]
+
+
+func ritual_ready(last: String) -> bool:
+	return data.ending == "" and last != ritual_stamp()

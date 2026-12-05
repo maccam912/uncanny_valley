@@ -154,8 +154,12 @@ func _draw() -> void:
 						draw_texture_rect(pupil, Rect2(r.position + off, r.size), false)
 			else:
 				draw_texture_rect(Art.nibs(2), r, false)
-			if talking:
-				pass
+			if talking and body != null:
+				# A stitched smile can only tug the fabric, not open.
+				var patch := Rect2(218, 292, 145, 38)
+				var hem := Rect2(patch.position * s, patch.size * s)
+				hem.position.y += s * 2.0 * sin(t * 24.0)
+				draw_texture_rect_region(body, hem, patch)
 		3:
 			var p := "idle"
 			if missing_eye:
@@ -172,14 +176,25 @@ func _draw() -> void:
 		5:
 			var under := Art.tex("characters/nibs/world_05_seams/underlayer")
 			var rip := Art.tex("characters/nibs/world_05_seams/rip_%02d" % clampi(rip_stage, 1, 3))
-			if rip != null:
-				draw_texture_rect(rip, r, false)
-			elif under != null:
+			if under != null:
 				draw_texture_rect(under, r, false)
+			if rip != null:
+				# The face keeps forming words just after the voice stops.
+				var speaking := Time.get_ticks_msec() / 1000.0 < _talk_until + 0.45
+				var skin := 0.93 - 0.16 * pow(sin(t * 6.0), 2) if speaking else 0.98
+				draw_texture_rect(rip, r, false, Color(1, 1, 1, skin))
 		6:
 			var mask := Art.nibs(6, "idle")
-			var jitter := Vector2(randf_range(-1, 1), randf_range(-1, 1)) * (2.0 if fmod(t, 4.0) < 0.2 else 0.0)
+			var jitter := Vector2(randf_range(-1, 1), randf_range(-1, 1)) * (2.0 if not Save.setting("reduce_flash") and fmod(t, 4.0) < 0.2 else 0.0)
 			draw_texture_rect(mask, Rect2(r.position + jitter, r.size), false)
+	if w == 6:
+		var words := "let me out."
+		for i in words.length():
+			if words[i] == " ":
+				continue
+			var a := PI + i * PI / (words.length() - 1)
+			var pos := r.get_center() + Vector2(cos(a), sin(a)) * draw_size.x * 0.42
+			draw_texture_rect(Art.tex(Art.glyph_path(words[i])), Rect2(pos, Vector2.ONE * draw_size.x * 0.09), false)
 	if anger > 0.0:
 		_draw_temper(w, s)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
@@ -317,6 +332,12 @@ func say(text: String, seconds := 3.2, voice := true) -> void:
 	_bubble_tween.parallel().tween_property(bubble_label, "visible_ratio", 1.0, dur)
 	_bubble_tween.tween_interval(seconds)
 	_bubble_tween.tween_property(bubble, "modulate:a", 0.0, 0.3)
+
+
+func slip_face() -> void:
+	if not Save.setting("reduce_flash"):
+		anger = 1.0
+		_anger_until = t + 0.09
 
 
 func snap(text: String, seconds := 1.3) -> void:

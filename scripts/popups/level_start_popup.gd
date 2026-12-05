@@ -35,6 +35,8 @@ func build() -> void:
 	if ending == "" and Save.data.get("best", {}).has(str(n)):
 		text("Best: " + UI.number(int(Save.data.best[str(n)])), 22)
 	if ending == "":
+		if int(Save.data.precracked_level) == n:
+			text("I opened this one for you.", 24)
 		_boosters()
 	add_button("Play!", "primary", "play", 360)
 

@@ -5,7 +5,7 @@ extends Node
 
 # id: first global level it can appear on.
 const FIRST := {
-	"phantom_hint": 3, "charm_letters": 5, "lucky_streak": 7,
+	"misprint": 4, "phantom_hint": 3, "charm_letters": 5, "lucky_streak": 7,
 	"praise_turn": 11, "villagers": 11, "temper": 12, "voice_slip": 12, "loading_tips": 11, "event_timer": 11,
 	"missing_texture": 12, "stuck_tile": 15, "teeth_confetti": 20, "stars_blink": 20,
 	"pitch_drift": 21, "self_cascade": 22, "lowres": 23, "missing_bar": 24, "door": 24,
@@ -37,7 +37,7 @@ const BEATS := {
 # One ambient cue is offered at a time. Swaps and idle hints can claim theirs
 # between the visual/audio polls; an unclaimed cue expires at the next offer.
 const AMBIENT_COOLDOWNS := {
-	"phantom_hint": 12.0, "missing_texture": 6.0, "lowres": 20.0,
+	"misprint": 24.0, "phantom_hint": 12.0, "missing_texture": 6.0, "lowres": 20.0,
 	"missing_bar": 18.0, "wrong_shadows": 25.0, "dead_silence": 40.0,
 	"self_cascade": 25.0, "undo": 30.0,
 }
@@ -217,7 +217,7 @@ func ambient_rate(n: int) -> float:
 	if is_clean_level(n) or Save.data.get("ending", "") != "":
 		return 0.0
 	var w := Levels.world_of(n)
-	var base: float = [0.0, 0.6, 1.0, 1.6, 2.2, 3.0, 4.0][clampi(w, 0, 6)]
+	var base: float = [0.0, 1.5, 1.6, 1.6, 2.2, 3.0, 4.0][clampi(w, 0, 6)]
 	if is_build_level(n):
 		base *= 1.4
 	return base * (1.0 + compute_stress())

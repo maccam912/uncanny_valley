@@ -29,6 +29,8 @@ func setup(p_screen: Control, p_n: int, p_world: int, p_stars: int, p_score: int
 
 func build() -> void:
 	title("Level Complete!" if world < 5 else "Level complete.", 52, UI.GOLD if world < 5 else Color("ff4d6d"))
+	if n == 1 and Save.data.ending == "":
+		image("characters/nibs/world_01_sticker/celebrate", Vector2(300, 260))
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override("separation", 10)
@@ -67,6 +69,14 @@ func build() -> void:
 	fx = Fx.new()
 	add_child(fx)
 	_run(score_l, cont)
+
+
+func _center() -> void:
+	super._center()
+	# On a long phone the scorecard needn't hide the whole board.
+	var safe := UI.safe_rect(get_viewport())
+	if safe.size.y > 1.95 * safe.size.x:
+		panel.position.y = maxf(panel.position.y, safe.end.y - panel.size.y - 40.0)
 
 
 func _star_tex(lit: bool) -> String:

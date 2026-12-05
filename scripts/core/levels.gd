@@ -61,6 +61,18 @@ const WORLD_MASKS := [
 # Hand tuning from the balance bot (tests/balance_test.gd), as goal multipliers.
 const TUNE := {37: 0.82, 45: 0.85}
 
+# The last board in each world previews its results beat. Board 34 is the
+# first overdraft: zero is the honest opening balance, not a fail screen.
+const SET_PIECES := {
+	10: {"mask": "heart", "moves": 20, "goals": [{"type": "collect", "kind": Board.CANDLE, "count": 10}, {"type": "collect", "kind": Board.MOON, "count": 10}]},
+	20: {"mask": "eye", "moves": 20, "goals": [{"type": "collect", "kind": Board.SKULL, "count": 12}]},
+	30: {"mask": "keyhole", "moves": 21, "goals": [{"type": "score", "target": 2650}]},
+	34: {"mask": "keyhole", "moves": 0, "goals": [{"type": "collect", "kind": Board.MOON, "count": 9}]},
+	40: {"mask": "pillars", "moves": 23, "goals": [{"type": "collect", "kind": Board.EYE, "count": 13}, {"type": "collect", "kind": Board.CANDLE, "count": 13}]},
+	50: {"mask": "eye", "moves": 20, "goals": [{"type": "collect", "kind": Board.EYE, "count": 10}, {"type": "collect", "kind": Board.SKULL, "count": 10}]},
+	60: {"mask": "keyhole", "moves": 23, "goals": [{"type": "collect", "kind": Board.EYE, "count": 23}]},
+}
+
 const GOAL_PATTERN := ["s", "c", "s", "cc", "s", "c", "c", "cc", "cc", "s"]
 
 
@@ -97,7 +109,8 @@ static func get_level(n: int) -> Dictionary:
 	var l := local_of(n)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7919 * n + 13
-	var mask_name: String = WORLD_MASKS[w - 1][l - 1]
+	var scene: Dictionary = SET_PIECES.get(n, {})
+	var mask_name: String = scene.get("mask", WORLD_MASKS[w - 1][l - 1])
 	var cells := 0
 	for row in MASKS[mask_name]:
 		cells += row.count("#")
@@ -135,7 +148,10 @@ static func get_level(n: int) -> Dictionary:
 			var count := int(round(moves * 0.62 * difficulty * size_factor + 2))
 			goals.append({"type": "collect", "kind": kinds[0], "count": count})
 			goals.append({"type": "collect", "kind": kinds[1], "count": count})
-	var base_star := int(round(per_move * moves * 0.62 / 50.0)) * 50
+	if not scene.is_empty():
+		goals = scene.goals.duplicate(true)
+		moves = scene.moves
+	var base_star := int(round(per_move * (12 if n == 34 else moves) * 0.62 / 50.0)) * 50
 	for g in goals:
 		if g.type == "score":
 			base_star = g.target

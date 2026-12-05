@@ -253,7 +253,8 @@ func _process(delta: float) -> void:
 
 
 func shake(amount: float) -> void:
-	_shake = maxf(_shake, amount)
+	if not Save.setting("reduce_flash"):
+		_shake = maxf(_shake, amount)
 
 
 # ------------------------------------------------------------ playback
@@ -666,6 +667,19 @@ func clear_hint() -> void:
 
 
 # ------------------------------------------------------------ glitches
+
+func misprint() -> void:
+	# The face, never the colour or the counters, is briefly misregistered.
+	if views.is_empty() or Save.setting("reduce_flash"):
+		return
+	var tile: TileView = views.values().pick_random()
+	tile.misprint = randi_range(1, 3)
+	tile.queue_redraw()
+	await get_tree().create_timer(0.09, false).timeout
+	if is_instance_valid(tile):
+		tile.misprint = 0
+		tile.queue_redraw()
+
 
 func flash_missing_texture() -> void:
 	var keys := views.keys()

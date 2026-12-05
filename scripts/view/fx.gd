@@ -7,13 +7,9 @@ var parts: Array = []
 var rings: Array = []
 var beams: Array = []
 var bolts: Array = []
-var reduce_flash := false
+
 
 const TILE_COLORS := [Color("ff8f8f"), Color("ffd25e"), Color("ffe9d0"), Color("9fe3c4"), Color("b48cf0"), Color("5ab8ff")]
-
-
-func _ready() -> void:
-	reduce_flash = bool(Save.setting("reduce_flash"))
 
 
 func _process(delta: float) -> void:
@@ -104,18 +100,20 @@ func sparkle(pos: Vector2, cell: float, n := 4) -> void:
 
 
 func ring(pos: Vector2, r0: float, r1: float, life := 0.4, color := Color(1, 0.9, 0.6), width := 10.0) -> void:
-	if reduce_flash:
+	if Save.setting("reduce_flash"):
 		color.a *= 0.6
 	rings.append({"pos": pos, "r0": r0, "r1": r1, "life": life, "max": life, "color": color, "width": width})
 
 
 func beam(from: Vector2, to: Vector2, color := Color(1, 0.86, 0.45), width := 26.0, life := 0.35) -> void:
-	if reduce_flash:
+	if Save.setting("reduce_flash"):
 		color.a *= 0.6
 	beams.append({"from": from, "to": to, "life": life, "max": life, "color": color, "width": width})
 
 
 func bolt(from: Vector2, to: Vector2, color := Color(0.8, 0.6, 1.0), life := 0.35) -> void:
+	if Save.setting("reduce_flash"):
+		return
 	var pts := PackedVector2Array()
 	var n := 7
 	for i in n + 1:

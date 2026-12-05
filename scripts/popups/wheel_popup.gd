@@ -21,7 +21,7 @@ func build() -> void:
 	var world := Save.current_world()
 	var haunted: bool = world >= 3 and Save.data.get("ending", "") != "out"
 	if haunted:
-		_blank = clampi(int(Save.data.wheel_spins) - 1 + (world - 3) * 2, 0, 7)
+		_blank = clampi(1 + maxi(0, int(Save.data.unlocked) - 21) / 5, 0, 7)
 	title("Lucky Wheel!", 48)
 	_wheel = Control.new()
 	_wheel.custom_minimum_size = Vector2(460, 480)
@@ -49,7 +49,7 @@ func build() -> void:
 	var ptr := UI.texture_rect("ui/lucky_wheel/pointer", Vector2(80, 80))
 	ptr.position = Vector2(190, -6)
 	_wheel.add_child(ptr)
-	var free_today: bool = Save.data.wheel_last != Save.today()
+	var free_today: bool = Save.ritual_ready(Save.data.wheel_last)
 	if free_today:
 		_spin = add_button("Spin!", "primary", null, 300)
 		# Don't close on press: spin first.
@@ -58,7 +58,7 @@ func build() -> void:
 		_spin.pressed.connect(func(): Sfx.tap())
 		_spin.pressed.connect(_do_spin)
 	else:
-		text("Next free spin tomorrow!", 26)
+		text("Next spin on a new valley day or tomorrow.", 26)
 	add_button("Close", "secondary", null, 300)
 
 
@@ -79,11 +79,11 @@ func _blank_slice(i: int) -> void:
 
 
 func _do_spin() -> void:
-	if closing or _spinning or Save.data.wheel_last == Save.today() or Save.data.ending != "":
+	if closing or _spinning or not Save.ritual_ready(Save.data.wheel_last) or Save.data.ending != "":
 		return
 	_spinning = true
 	_spin.disabled = true
-	Save.data.wheel_last = Save.today()
+	Save.data.wheel_last = Save.ritual_stamp()
 	Save.data.wheel_spins = int(Save.data.wheel_spins) + 1
 	var target: int
 	if _blank > 0:

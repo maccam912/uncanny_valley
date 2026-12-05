@@ -140,7 +140,7 @@ func _idle_temper(app, n: int) -> void:
 	check(snapped == (n >= 12), "level %d idle temper shows: %s" % [n, snapped])
 	if not snapped:
 		return
-	check(level.nibs.bubble_label.text == level.nibs.bubble_label.text.to_upper(), "temper speaks in capitals")
+	check(level.nibs.bubble_label.text != level.nibs.bubble_label.text.to_upper(), "the plush slips without an early hostile subtitle")
 	for frame in 150:
 		await process_frame
 	check(level.nibs.anger == 0.0 and level.nibs.self_modulate == Color.WHITE, "the face snaps back")

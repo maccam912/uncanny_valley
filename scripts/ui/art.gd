@@ -80,3 +80,30 @@ static func get_font(kind := "body_bold") -> Font:
 		var path := "res://assets/fonts/%s.ttf" % kind
 		_fonts[kind] = load(path) if ResourceLoader.exists(path) else ThemeDB.fallback_font
 	return _fonts[kind]
+
+
+# Stage only small textures the coming board can actually call for. The caller
+# yields between batches so loading the card itself doesn't hitch.
+static func board_cues(world: int, hand: bool) -> Array[String]:
+	var paths: Array[String] = []
+	for kind in KIND_DIRS:
+		for state in ["selected", "hint_glow", "pop"]:
+			paths.append("board/tiles/%s/%s" % [kind, state])
+	for part in ["pop", "cascade", "glint", "confetti_coral", "confetti_violet", "comet"]:
+		paths.append("effects/particles/" + part)
+	if world >= 2:
+		paths.append("effects/particles/" + ("baby_tooth" if world < 4 else "adult_tooth"))
+	for part in ["lantern_idle", "lantern_firing", "crystal_ball_idle", "crystal_ball_firing"]:
+		paths.append("board/specials/" + part)
+	if hand:
+		for frame in ["01_open", "02_reach", "03_curl", "04_claw", "05_closed"]:
+			paths.append("board/specials/hand_grab/" + frame)
+	if world == 3:
+		paths.append("screens/splash_missing_eye")
+	if world == 1:
+		paths.append("characters/nibs/world_01_sticker/celebrate")
+	return paths
+
+
+static func glyph_path(ch: String) -> String:
+	return "ui/cipher/" + ("period" if ch == "." else ch.to_lower())

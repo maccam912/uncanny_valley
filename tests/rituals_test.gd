@@ -159,7 +159,7 @@ func _turned_rituals() -> void:
 	await _tap(popup, "Crack it!")
 	await _tap(popup, "Crack it!")
 	await _frames(16)
-	check(save.data.extra_seals_broken == 1 and save.data.consent == 10, "one late bank crack breaks one seal")
+	check(save.data.precracked_level == 42 and save.data.consent == 10, "one late bank crack breaks one seal")
 	var lanterns: int = save.booster_count("Lantern")
 	popup = await _open("pact_popup")
 	await _tap(popup, "Claim")

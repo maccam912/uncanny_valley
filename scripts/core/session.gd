@@ -34,6 +34,7 @@ func _init(p_def: Dictionary, seed_offset := 0, extra_columns := 0) -> void:
 				t.real = true
 	if int(def.get("stuck", 0)) > 0:
 		board.place_stuck(def.stuck)
+	allow_negative = def.moves == 0
 	moves_left = def.moves
 
 

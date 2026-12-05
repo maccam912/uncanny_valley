@@ -26,6 +26,12 @@ func _ready() -> void:
 	body.add_theme_font_size_override("font_size", 30)
 	body.add_theme_color_override("font_color", Color("cccccc"))
 	col.add_child(body)
+	var reduce := CheckButton.new()
+	reduce.text = "Reduce flashing"
+	reduce.button_pressed = bool(Save.setting("reduce_flash"))
+	reduce.add_theme_color_override("font_color", Color("eeeeee"))
+	reduce.toggled.connect(func(on: bool): Save.set_setting("reduce_flash", on))
+	col.add_child(reduce)
 	var ok := Button.new()
 	ok.text = "I understand"
 	ok.custom_minimum_size = Vector2(0, 96)

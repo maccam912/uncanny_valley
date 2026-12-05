@@ -14,10 +14,12 @@ var _rev: AudioStreamPlayer
 var _amb: AudioStreamPlayer
 var _amb2: AudioStreamPlayer
 var _voice: AudioStreamPlayer
+var _babble: AudioStreamPlayer
 var current_music := ""
 var world_pitch := 1.0  # The match chime drifts lower every world from W3.
 var _silenced := false
 var _bar_skip_until := 0.0
+var _music_generation := 0
 
 
 func _ready() -> void:
@@ -44,6 +46,7 @@ func _ready() -> void:
 	_amb = _player("Music")
 	_amb2 = _player("Music")
 	_voice = _player("Voice")
+	_babble = _player("Voice")
 	apply_volumes()
 
 
@@ -116,6 +119,7 @@ func voice(name: String, pitch := 1.0) -> void:
 	var s := stream(name)
 	if s == null:
 		return
+	_babble.stop()
 	_voice.stream = s
 	_voice.pitch_scale = pitch
 	_voice.play()
@@ -129,9 +133,10 @@ func babble(world: int) -> void:
 	var s := stream(pick)
 	if s == null:
 		return
-	_voice.stream = s
-	_voice.pitch_scale = pitch
-	_voice.play()
+	if not _voice.playing:
+		_babble.stream = s
+		_babble.pitch_scale = pitch
+		_babble.play()
 
 
 func shutdown() -> void:
@@ -146,12 +151,14 @@ func shutdown() -> void:
 
 func stop_voice() -> void:
 	_voice.stop()
+	_babble.stop()
 
 
 func music(name: String, fade := 0.8) -> void:
 	if name == current_music:
 		return
 	current_music = name
+	_music_generation += 1
 	var s := stream(name) if name != "" else null
 	var old := _music_a
 	_music_a = _music_b
@@ -213,14 +220,25 @@ func skip_bar(fill_with_breath := false) -> void:
 	## The world loop drops a bar. Later, a breath fills the gap.
 	if not _music_a.playing or Time.get_ticks_msec() < _bar_skip_until:
 		return
-	_bar_skip_until = Time.get_ticks_msec() + 6000
+	var bar: float = {"w3": 2.4, "w4": 3.0, "w5": 3.0, "w6": 3.0}.get(current_music, 0.0)
+	if bar == 0.0:
+		return
 	var p := _music_a
-	p.stream_paused = true
+	var generation := _music_generation
+	var position := p.get_playback_position() + AudioServer.get_time_since_last_mix()
+	var lead := bar - fmod(position, bar)
+	_bar_skip_until = Time.get_ticks_msec() + (lead + bar + 1.0) * 1000.0
+	await get_tree().create_timer(lead).timeout
+	if generation != _music_generation or not p.playing:
+		return
+	# Leave the transport running: the missing measure really disappears.
+	var db := p.volume_db
+	p.volume_db = -80.0
 	if fill_with_breath:
 		play("breath", 1.0, -2.0)
-	await get_tree().create_timer(1.9, true, false, true).timeout
-	if is_instance_valid(p):
-		p.stream_paused = false
+	await get_tree().create_timer(bar).timeout
+	if generation == _music_generation:
+		p.volume_db = db
 
 
 func dead_silence(seconds: float) -> void:

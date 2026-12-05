@@ -26,6 +26,9 @@ var bg: TextureRect
 var cell := 92.0
 var selected := 0
 var flipped := false
+var _sensor_flip := false
+var _ending := false
+var _record: Array[String] = []
 var busy := false
 var _wait := WAIT
 var _waiting := false
@@ -47,7 +50,10 @@ func _ready() -> void:
 	Sfx.ambience("")
 	App.app.set_persistent_tint(0.0)
 	stage = Control.new()
-	stage.size = get_viewport_rect().size
+	var safe := UI.safe_rect(get_viewport())
+	stage.size = safe.size
+	stage.position = safe.position
+	_record = _remember()
 	stage.pivot_offset = stage.size / 2.0
 	add_child(stage)
 	bg = TextureRect.new()
@@ -184,11 +190,35 @@ func _flip_by_hand() -> void:
 
 
 func _phone_flipped() -> void:
+	_sensor_flip = true
 	flipped = true
 	if is_instance_valid(flip_hint):
 		flip_hint.queue_free()
 	Sfx.play("flip")
 	_intro_lines()
+
+
+func _remember() -> Array[String]:
+	# A different receipt for each player. Invitations have names, not points.
+	var lines: Array[String] = []
+	if Save.data.consent_log.has("daily_offering"):
+		lines.append("You gave me a candle.")
+	if int(Save.data.rate_stars) > 0:
+		var stars := int(Save.data.rate_stars)
+		lines.append("You gave me %d %s." % [stars, "star" if stars == 1 else "stars"])
+	if int(Save.data.shares) > 0:
+		lines.append("You asked somebody to come to the valley.")
+	if int(Save.data.ads_watched) > 0:
+		lines.append("You watched the little film to the end.")
+	if Save.data.declined.has("terms_update"):
+		lines.append("You wouldn't sign the second page.")
+	if int(Save.data.quits) > 0:
+		lines.append("You left a board unfinished. I kept your place.")
+	if int(Save.data.play_seconds) >= 3600:
+		lines.append("You gave me an hour. Not the one on the card.")
+	if lines.is_empty():
+		lines.append("I remember the board before you touched it.")
+	return lines
 
 
 func _intro_lines() -> void:
@@ -207,7 +237,7 @@ func _refresh() -> void:
 		seals = 59
 	seal_label.text = "Seals: %d / 60" % seals
 	crack_icon.texture = Art.tex(["board/seals/intact", "board/seals/cracked", "board/seals/broken", "board/seals/broken"][clampi(f.cracks, 0, 3)])
-	count_label.text = "You made %s matches. Put them back." % UI.number(int(Save.data.match_total))
+	count_label.text = "You made %s matches. Put them back.\n%s" % [UI.number(int(Save.data.match_total)), _record[f.board_index % _record.size()]]
 	for i in 3:
 		var b: TextureButton = tray_buttons[i]
 		b.texture_normal = Art.tile(f.tray[i])
@@ -243,8 +273,10 @@ func _draw_grid() -> void:
 			grid_view.draw_rect(r, well)
 			if k == FinaleBoard.EMPTY:
 				if f.is_last_board() and p == FinaleBoard.LAST_CELL:
-					var pulse := 0.75 + 0.25 * sin(_t * 3.0)
-					grid_view.draw_texture_rect(socket, r, false, Color(1, pulse, pulse))
+					var closed := clampf(1.0 - _wait / WAIT, 0.0, 1.0) if f.final_phase else 0.0
+					grid_view.draw_texture_rect(restored, r, false, Color(1, 1, 1, closed))
+					if closed < 1.0:
+						grid_view.draw_texture_rect(socket, r.grow(-r.size.x * 0.49 * closed), false)
 				else:
 					grid_view.draw_texture_rect(rubble, r.grow(-6), false, Color(1, 1, 1, 0.45))
 			else:
@@ -262,16 +294,14 @@ func _process(delta: float) -> void:
 	if _shake > 0.0:
 		_shake = maxf(0.0, _shake - delta * 3.0)
 		grid_view.position.x = (stage.size.x - grid_view.size.x) / 2.0 + randf_range(-8, 8) * _shake
-	if not flipped:
-		var g := Input.get_gravity()
-		if g.length() > 1.0 and g.y > 6.0:
-			_phone_flipped()
+	if _foreground and (not flipped or _sensor_flip):
+		_orient(Input.get_gravity().y)
 	if _waiting and _foreground:
 		if _touches.is_empty() and not _mouse_down:
 			_wait -= delta
 		_plea_clock -= delta
 		if _plea_clock <= 0.0:
-			_plea_clock = randf_range(5.0, 8.0)
+			_plea_clock = lerpf(3.8, 8.0, _wait / WAIT)
 			nibs.say(Director.fill(PLEAS[randi() % PLEAS.size()]), 3.0)
 			if randf() < 0.4:
 				Sfx.voice("tap_it", randf_range(0.97, 1.03))
@@ -281,7 +311,18 @@ func _process(delta: float) -> void:
 			_sealed()
 
 
+func _orient(gravity_y: float) -> void:
+	# Hysteresis: a flat phone holds its last readable orientation. Manual
+	# and accessibility flips never enroll in sensor tracking.
+	if not flipped and gravity_y > 6.0:
+		_phone_flipped()
+	if _sensor_flip and absf(gravity_y) > 6.0:
+		stage.rotation = PI if gravity_y > 0.0 else 0.0
+
+
 func _input(e: InputEvent) -> void:
+	if not _foreground:
+		return
 	if e is InputEventScreenTouch:
 		if e.pressed:
 			_touches[e.index] = true
@@ -292,6 +333,9 @@ func _input(e: InputEvent) -> void:
 	else:
 		return
 	if _waiting:
+		if _wait < WAIT - 8.0 and e.pressed:
+			nibs.say("There you are.", 2.0)
+			_plea_clock = 4.0
 		_wait = WAIT
 
 
@@ -299,7 +343,7 @@ func on_background() -> void:
 	_foreground = false
 	_touches.clear()
 	_mouse_down = false
-	_wait = WAIT
+	# An interruption neither earns quiet time nor spends it.
 
 
 func on_resume() -> void:
@@ -383,7 +427,7 @@ func _shatter(cells: Array) -> void:
 	for p in cells:
 		_fx.burst(_cell_rect(p).get_center(), _shown_grid[p.x][p.y], cell, 4)
 		_shown_grid[p.x][p.y] = FinaleBoard.EMPTY
-	_shake = 1.0
+	_shake = 0.0 if Save.setting("reduce_flash") else 1.0
 	Sfx.play("shatter", randf_range(0.9, 1.1))
 	Sfx.play("seal_crack", 0.8, -4.0)
 	Sfx.vibrate(80, 0.8)
@@ -480,7 +524,7 @@ func _next_board() -> void:
 func _begin_wait() -> void:
 	_waiting = true
 	_wait = WAIT
-	_plea_clock = 2.0
+	_plea_clock = 7.0
 	Sfx.music("finale_wait", 1.5)
 	nibs.set_world(1)
 	nibs.flat = true
@@ -500,16 +544,40 @@ func _sealed() -> void:
 
 
 func _end(kind: String) -> void:
+	_ending = true
 	Save.data.ending = kind
+	if kind == "out" and Save.data.notify_allowed:
+		Save.data.out_note_due = int(Time.get_unix_time_from_system()) + 14 * 86400
 	if not Save.data.endings_seen.has(kind):
 		Save.data.endings_seen.append(kind)
 	Save.save_game()
 	App.app.set_persistent_tint(0.0)
+	# Cross the frame of the board they just played, before cutting to the
+	# epilogue. Commit the choice before the animation can be interrupted.
+	var out := kind == "out"
+	var tex := Art.tex("characters/finale/nibs_steps_out") if out else Art.ending_mascot(kind)
+	var figure := UI.tex_rect(tex, Vector2(300, 300))
+	figure.pivot_offset = figure.size / 2.0
+	var well := grid_view.position + _cell_rect(FinaleBoard.LAST_CELL).get_center()
+	figure.position = well - figure.pivot_offset if out else nibs.position
+	figure.scale = Vector2.ONE * 0.18 if out else Vector2.ONE
+	stage.add_child(figure)
+	nibs.hush()
+	nibs.hide()
+	tray_box.hide()
+	var tw := create_tween().set_parallel(true).set_trans(Tween.TRANS_SINE)
+	if out:
+		tw.tween_property(figure, "position", seal_label.position + Vector2(stage.size.x / 2.0, 40) - figure.pivot_offset, 0.9)
+		tw.tween_property(figure, "scale", Vector2.ONE * 1.65, 0.9)
+	else:
+		tw.tween_property(figure, "position", well - figure.pivot_offset, 0.9)
+		tw.tween_property(figure, "scale", Vector2(0.29, 0.25), 0.9)
+	await tw.finished
 	App.app.go("ending", {"kind": kind})
 
 
 func on_back() -> void:
-	if _waiting:
+	if _waiting or busy or _ending:
 		return  # Nothing to do but wait.
 	App.app.set_persistent_tint(0.0)
 	App.app.go("map")

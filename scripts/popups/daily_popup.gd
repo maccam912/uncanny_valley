@@ -15,9 +15,9 @@ func build() -> void:
 	var day: int = int(Save.data.offering_day) if offering else int(Save.data.login_day)
 	var days: Array = OFFERING if offering else LOGIN
 	day = posmod(day, days.size())
-	var claimed_today: bool = Save.data.login_last == Save.today()
+	var claimed_today: bool = not Save.ritual_ready(Save.data.login_last)
 	title("Daily offering" if offering else "Daily bonus!", 46, UI.BLOOD if offering else UI.PINK)
-	text("Give a little every day." if offering else "Come back every day for bigger rewards!", 24)
+	text("The valley counts days in threes. Three new boards, one more offering." if offering else "A new reward every third board, or tomorrow.", 24)
 	var grid := GridContainer.new()
 	grid.columns = 5 if offering else 4
 	grid.add_theme_constant_override("h_separation", 10)
@@ -52,7 +52,7 @@ func build() -> void:
 			_pulse.call_deferred(cell)
 		grid.add_child(cell)
 	if claimed_today:
-		text("Come back tomorrow!" if not offering else "That's enough for today. Come back.", 26)
+		text("More on the next valley day." if not offering else "That's enough for this valley day.", 26)
 		add_button("OK", "primary", null, 280)
 	else:
 		add_button("Give" if offering else "Claim", "primary", "claim", 320)
@@ -69,8 +69,8 @@ func _pulse(c: Control) -> void:
 func finish(value) -> void:
 	if closing:
 		return
-	if Save.data.ending == "" and Save.data.login_last != Save.today() and value in ["claim", "no"]:
-		Save.data.login_last = Save.today()
+	if Save.data.ending == "" and Save.ritual_ready(Save.data.login_last) and value in ["claim", "no"]:
+		Save.data.login_last = Save.ritual_stamp()
 		var feature := "daily_offering" if offering else "daily_login"
 		if value == "no":
 			Save.say_no(feature)

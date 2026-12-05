@@ -44,7 +44,7 @@ func _ready() -> void:
 
 
 func _center() -> void:
-	panel.position = (size - panel.size) / 2.0
+	panel.position = UI.safe_rect(get_viewport()).get_center() - panel.size / 2.0
 	panel.pivot_offset = panel.size / 2.0
 
 

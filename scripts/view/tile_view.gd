@@ -14,6 +14,7 @@ var real := false
 var cell := 80.0
 var state := "idle"  # idle, selected, hint_glow, pop
 var hand_frame := 1
+var misprint := 0
 var checker := 0.0  # Missing-texture flash amount.
 var shadow_dir := Vector2.ZERO  # Wrong-shadow glitch: a light that isn't there.
 var eye_target := Vector2.INF  # Pupil follows the player's finger.
@@ -100,7 +101,11 @@ func _draw() -> void:
 			draw_rect(tile_rect.grow(-cell * 0.08), Color.BLACK)
 			_draw_checker(tile_rect.grow(-cell * 0.08))
 		else:
-			draw_texture_rect(tex, tile_rect, false)
+			match misprint:
+				1: draw_texture_rect(tex, Rect2(tile_rect.position, tile_rect.size * Vector2(-1, 1)), false)
+				2: draw_texture_rect(tex, tile_rect.grow(-cell * 0.12), false)
+				3: draw_texture_rect(tex, tile_rect, false, Color.WHITE, true)
+				_: draw_texture_rect(tex, tile_rect, false)
 	if kind == Board.EYE and eye_target != Vector2.INF and blink <= 0.0 and checker <= 0.0:
 		var iris := Art.tex("board/tiles/eye/tracking_iris")
 		var look := (eye_target - global_position)
@@ -117,6 +122,9 @@ func _draw() -> void:
 			var lr := Rect2(half * 0.05, half * 0.05, cell * 0.5, cell * 0.5)
 			draw_circle(lr.get_center(), cell * 0.17, Color(0.23, 0.08, 0.22, 0.85))
 			draw_texture_rect(lt, lr, false)
+	if stuck and world >= 2:
+		var glyph := Art.tex(Art.glyph_path("hold"[posmod(id, 4)]))
+		draw_texture_rect(glyph, Rect2(-half * 0.85, half * 0.35, cell * 0.25, cell * 0.25), false, Color(1, 1, 1, 0.5))
 	if stuck and kind != Board.CANDLE:
 		var seal := Art.tex("board/seals/intact")
 		if seal != null:
@@ -172,6 +180,8 @@ func _draw_checker(rect: Rect2) -> void:
 
 
 func flash_missing(seconds := 0.06) -> void:
+	if Save.setting("reduce_flash"):
+		return
 	checker = 1.0
 	queue_redraw()
 	await get_tree().create_timer(seconds).timeout

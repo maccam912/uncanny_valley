@@ -222,3 +222,13 @@ static func number(n: int) -> String:
 		out = "," + s.substr(s.length() - 3) + out
 		s = s.substr(0, s.length() - 3)
 	return ("-" if n < 0 else "") + s + out
+
+
+static func safe_rect(viewport: Viewport) -> Rect2:
+	var bounds := viewport.get_visible_rect()
+	if not OS.has_feature("mobile"):
+		return bounds
+	var device := Rect2(DisplayServer.get_display_safe_area())
+	var local := viewport.get_screen_transform().affine_inverse() * device
+	var safe := bounds.intersection(local)
+	return safe if safe.has_area() else bounds

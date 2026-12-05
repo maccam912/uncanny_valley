@@ -23,7 +23,7 @@ func run() -> void:
 		var seconds := (Time.get_ticks_msec() - start) / 1000.0
 		print("Last seal closed after %.2f real seconds" % seconds)
 		check(not scene._waiting and seconds >= 59.9, "a real minute of stillness closed the last seal")
-		await create_timer(3.0).timeout
+		await create_timer(4.5).timeout
 		check(app.screen_name == "ending" and save.data.ending == "never", "quiet ending after the real-time wait")
 	else:
 		await _enter_wait(4, true)
@@ -35,7 +35,7 @@ func run() -> void:
 		var last := _cell(FinaleBoard.LAST_CELL)
 		_mouse(last, true)
 		_mouse(last, false)
-		await create_timer(3.0).timeout
+		await create_timer(4.5).timeout
 		check(app.screen_name == "ending" and save.data.ending == "out", "choosing the final socket releases it")
 	app.queue_free()
 	await process_frame
@@ -110,6 +110,7 @@ func _interrupt_wait() -> void:
 	_touch(1, corner + Vector2(30, 50), false)
 	await create_timer(1.5).timeout
 	check(scene._wait < 59.0, "the last finger has to lift")
+	var remaining: float = scene._wait
 	app.notification(MainLoop.NOTIFICATION_APPLICATION_FOCUS_OUT)
 	app.notification(MainLoop.NOTIFICATION_APPLICATION_PAUSED)
 	var background: float = scene._wait
@@ -117,12 +118,14 @@ func _interrupt_wait() -> void:
 	check(save.data.ending == "" and is_instance_valid(scene) and scene._waiting and scene._wait == background,
 			"an entire minute outside the game cannot close the seal")
 	app.notification(MainLoop.NOTIFICATION_APPLICATION_RESUMED)
+	await create_timer(2.0).timeout
+	check(scene._wait == background, "a notification shade can keep focus after the app resumes")
 	app.notification(MainLoop.NOTIFICATION_APPLICATION_FOCUS_IN)
-	check(is_instance_valid(scene) and scene._wait >= 59.9, "returning to the game starts a full quiet minute")
+	check(is_instance_valid(scene) and is_equal_approx(scene._wait, remaining), "returning resumes the quiet time already earned")
 
 
 func _expect_quiet_ending(expected: String) -> void:
-	await create_timer(58.5).timeout
+	await create_timer(scene._wait - 1.0).timeout
 	check(is_instance_valid(scene) and scene._waiting and save.data.ending == "", "59 seals hold until the full minute")
 	await create_timer(5.5).timeout
 	check(app.screen_name == "ending" and save.data.ending == expected, "quiet ending: " + expected)

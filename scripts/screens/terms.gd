@@ -83,6 +83,13 @@ func _ready() -> void:
 	text.add_theme_color_override("default_color", UI.INK)
 	var body := UPDATED if updated else SHORT
 	text.text = body.replace("{matches}", UI.number(int(Save.data.match_total)))
+	if updated:
+		text.append_text("\n\n")
+		for ch in "you opened it.":
+			if ch == " ":
+				text.add_text("   ")
+			else:
+				text.add_image(Art.tex(Art.glyph_path(ch)), 32, 32)
 	_scroll.add_child(text)
 	_scroll.get_v_scroll_bar().value_changed.connect(_on_scrolled)
 	var row := HBoxContainer.new()

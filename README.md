@@ -19,3 +19,14 @@ monotonically increasing version: see [Releases](../../releases/latest).
 godot --path .                 # play on desktop
 python3 tools/run_tests.py     # rules, balance and boot checks (headless)
 ```
+
+## Story playtesting (spoilers)
+
+- A new valley day arrives every three **new** boards or on the next local date. At World 3 the calendar turns into offerings. Replaying a board doesn't advance it.
+- A late piggy can precrack the current board, but never a world finale. The player still plays that board; its seal doesn't break twice. Level 50 should end at 10 seals and level 60 at 0.
+- On level 34, try playing with no moves. In World 6, leave a playable board alone for 24 seconds. Watch the score and moves separately: Nibs can make matches, but can't open the seal without your swap.
+- In the finale, stillness counts only while the game is in the foreground. A call or lock pauses the minute; a touch in the game starts it over. A physical flip continues to track orientation; a manual flip does not.
+
+`tests/story_pacing_test.gd` checks the seal accounting (including old saves), ritual pacing, reduced effects, refusal and orientation. `tests/finale_choice_test.gd` drives the three last-cell choices, including held touches and interrupted waits.
+
+**Still needs device playtesting:** notched-screen layout, real gravity sensors, calls/auto-lock, audio timing and first-effect frame times on lower-end phones. Notes from Nibs (including the delayed Out postcard) are local **in-game** messages, not push notifications.

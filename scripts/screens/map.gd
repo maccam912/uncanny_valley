@@ -310,6 +310,7 @@ func _place_avatar(n: int, animate: bool) -> void:
 
 func _build_top_bar() -> void:
 	top_bar = Control.new()
+	top_bar.position.y = UI.safe_rect(get_viewport()).position.y
 	top_bar.size = Vector2(get_viewport_rect().size.x, 120)
 	top_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(top_bar)
@@ -395,13 +396,13 @@ func _build_side_buttons() -> void:
 		return
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 10)
-	col.position = Vector2(14, 160)
+	col.position = Vector2(14, 160 + top_bar.position.y)
 	add_child(col)
 	var haunted := ending != "out"
 	_side(col, "ui/cards/calendar_offering" if cw >= 3 and haunted else "ui/cards/calendar_login",
 		"Offering" if cw >= 3 and haunted else "Daily", func(): App.app.open_popup(DailyPopup.new()),
-		func(): return Save.data.login_last != Save.today())
-	_side(col, "ui/lucky_wheel/wheel", "Spin", func(): App.app.open_popup(WheelPopup.new()), func(): return Save.data.wheel_last != Save.today())
+		func(): return Save.ritual_ready(Save.data.login_last))
+	_side(col, "ui/lucky_wheel/wheel", "Spin", func(): App.app.open_popup(WheelPopup.new()), func(): return Save.ritual_ready(Save.data.wheel_last))
 	_side(col, "ui/piggy_bank/seal" if cw >= 3 and haunted else "ui/piggy_bank/full", "Piggy", func(): App.app.open_popup(PiggyPopup.new()), func(): return int(Save.data.piggy) >= PiggyPopup.CRACK_AT)
 	if String(Save.data.letters) != "":
 		_side(col, "ui/charms/book_closed", "Charms", func(): App.app.open_popup(CharmBook.new()))
@@ -410,7 +411,7 @@ func _build_side_buttons() -> void:
 	# Event banner, top right under the bar.
 	if Director.unlocked("event_timer", current) and haunted:
 		var banner := Control.new()
-		banner.position = Vector2(get_viewport_rect().size.x - 250, 150)
+		banner.position = Vector2(get_viewport_rect().size.x - 250, 150 + top_bar.position.y)
 		banner.size = Vector2(240, 140)
 		banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		add_child(banner)
@@ -435,8 +436,9 @@ func _add_play_button(caption: String) -> void:
 	play.anchor_bottom = 1.0
 	play.offset_left = -190
 	play.offset_right = 190
-	play.offset_top = -150
-	play.offset_bottom = -46
+	var inset := get_viewport_rect().end.y - UI.safe_rect(get_viewport()).end.y
+	play.offset_top = -150 - inset
+	play.offset_bottom = -46 - inset
 	play.pressed.connect(func(): _open_level(current))
 	add_child(play)
 
@@ -563,7 +565,7 @@ func _beats(from: int, won: bool) -> void:
 		Sfx.play("notify")
 		App.app.toast("A note from Nibs\n“%s”" % note, UI.CREAM, 3.5)
 		return
-	if Save.data.login_last != Save.today() and int(Save.data.sessions) > 0 and current > 2 and not Save.beat_seen("daily_" + Save.today()):
+	if Save.ritual_ready(Save.data.login_last) and int(Save.data.sessions) > 0 and current > 2 and not Save.beat_seen("daily_" + Save.today()):
 		Save.mark_beat("daily_" + Save.today())
 		var dp := DailyPopup.new()
 		App.app.open_popup(dp)
