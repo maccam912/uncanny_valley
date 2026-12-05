@@ -25,7 +25,7 @@ var clip: Control
 var fx: Fx
 var overlay: Node2D
 var rug: TextureRect
-var frame: TextureRect
+var frame: NinePatchRect
 var shadow_over: TextureRect
 var busy := false
 var input_enabled := true
@@ -74,6 +74,19 @@ func setup(p_board: Board, p_world: int, n: int, p_cell: float) -> void:
 	cells_bg.draw.connect(_draw_cells.bind(cells_bg))
 	add_child(cells_bg)
 
+	var border: Array = FRAME_BORDER[world - 1]
+	var rim_scale := cell / 160.0
+	frame = NinePatchRect.new()
+	frame.texture = Art.world_frame(world)
+	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	frame.draw_center = false
+	for side in [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]:
+		frame.set_patch_margin(side, 116)
+	frame.scale = Vector2.ONE * rim_scale
+	frame.size = inner.size / rim_scale + Vector2(border[0] + border[1], border[2] + border[3])
+	frame.position = -Vector2(border[0], border[2]) * rim_scale
+	add_child(frame)
+
 	clip = Control.new()
 	clip.clip_contents = true
 	clip.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -82,20 +95,6 @@ func setup(p_board: Board, p_world: int, n: int, p_cell: float) -> void:
 	add_child(clip)
 	tile_layer = Node2D.new()
 	clip.add_child(tile_layer)
-
-	var b: Array = FRAME_BORDER[clampi(world, 1, 6) - 1]
-	frame = TextureRect.new()
-	frame.texture = Art.world_frame(world)
-	frame.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	frame.stretch_mode = TextureRect.STRETCH_SCALE
-	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	# Scale the frame uniformly so its opening hugs the 8 columns, overlapping the tile padding a little.
-	var opening := inner.size - Vector2(cell, cell) * 0.1
-	var sx: float = opening.x / (512.0 - b[0] - b[1])
-	var sy: float = opening.y / (512.0 - b[2] - b[3])
-	frame.size = Vector2(512.0 * sx, 512.0 * sy)
-	frame.position = inner.position + Vector2(cell, cell) * 0.05 - Vector2(b[0] * sx, b[2] * sy)
-	add_child(frame)
 
 	shadow_over = TextureRect.new()
 	shadow_over.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -119,7 +118,7 @@ func setup(p_board: Board, p_world: int, n: int, p_cell: float) -> void:
 
 
 func frame_rect() -> Rect2:
-	return Rect2(frame.position, frame.size)
+	return Rect2(frame.position, frame.size * frame.scale)
 
 
 func _draw_cells(c: Control) -> void:
@@ -302,7 +301,7 @@ func play_invalid(a: Vector2i, b: Vector2i, reason: String) -> void:
 					tw0.tween_property(v, "rotation", 0.12, 0.04)
 					tw0.tween_property(v, "rotation", -0.12, 0.04)
 				tw0.tween_property(v, "rotation", 0.0, 0.04)
-		await get_tree().create_timer(0.28).timeout
+		await get_tree().create_timer(0.28, false).timeout
 		busy = false
 		return
 	if va == null or vb == null or reason in ["outside", "not_adjacent", "empty"]:
@@ -351,7 +350,7 @@ func play_step(step: Dictionary) -> void:
 					tw.tween_property(v, "position", center(g.at), 0.11).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 					tw.tween_property(v, "scale", Vector2(0.7, 0.7), 0.11)
 	if flying:
-		await get_tree().create_timer(0.11).timeout
+		await get_tree().create_timer(0.11, false).timeout
 	# Specials going off.
 	var act_delay := 0.0
 	for act in step.activations:
@@ -362,7 +361,7 @@ func play_step(step: Dictionary) -> void:
 		Sfx.vibrate(35 + 10 * step.activations.size(), 0.7)
 		if step.activations.size() >= 3 or str(step.activations[0].get("combo", "")) != "":
 			# A beat of hit-stop on the big ones.
-			await get_tree().create_timer(0.07).timeout
+			await get_tree().create_timer(0.07, false).timeout
 	# Pops.
 	var center_sum := Vector2.ZERO
 	for c in step.cleared:
@@ -413,7 +412,7 @@ func play_step(step: Dictionary) -> void:
 			_:
 				Sfx.play("lantern_make")
 	step_played.emit(step)
-	await get_tree().create_timer(0.17).timeout
+	await get_tree().create_timer(0.17, false).timeout
 	await _gravity(step)
 
 
@@ -437,7 +436,7 @@ func _pop(v: TileView, c: Dictionary, delay: float) -> void:
 
 func _activation_fx(act: Dictionary, delay: float) -> void:
 	if delay > 0.0:
-		await get_tree().create_timer(delay).timeout
+		await get_tree().create_timer(delay, false).timeout
 	var p: Vector2 = center(act.pos)
 	var combo: String = str(act.get("combo", ""))
 	match act.special:
@@ -502,7 +501,7 @@ func _animate_hand(v: TileView, closing: bool) -> void:
 			return
 		v.hand_frame = f
 		v.queue_redraw()
-		await get_tree().create_timer(0.05).timeout
+		await get_tree().create_timer(0.05, false).timeout
 
 
 func _gravity(step: Dictionary) -> void:
@@ -528,7 +527,7 @@ func _gravity(step: Dictionary) -> void:
 		_drop(v, center(s.pos), dur, delay)
 		longest = maxf(longest, dur + delay)
 	if longest > 0.0:
-		await get_tree().create_timer(longest + 0.05).timeout
+		await get_tree().create_timer(longest + 0.05, false).timeout
 
 
 func _drop(v: TileView, to: Vector2, dur: float, delay: float) -> void:
@@ -598,6 +597,8 @@ func show_hint(a: Vector2i, b: Vector2i) -> void:
 	_hint_tween.parallel().tween_property(vb, "position", center(b), 0.25).set_trans(Tween.TRANS_SINE)
 	_hint_tween.tween_interval(0.5)
 	_hint_nodes = [a, b]
+	var forward := board.move_kinds(a, b).has(board.kind_at(a))
+	_hint_arrow(center(a if forward else b), center(b if forward else a))
 
 
 func show_phantom_hint(stage: int, thumb_local := Vector2.ZERO) -> void:
@@ -605,32 +606,48 @@ func show_phantom_hint(stage: int, thumb_local := Vector2.ZERO) -> void:
 	## Later it points off the board, then at the phone's edge, then at your thumb.
 	clear_hint()
 	Sfx.play("hint", 0.97, -6.0)
-	var y := randi_range(1, rows - 2)
-	var from_cell := Vector2i(7, y)
+	var edges := []
+	for y in rows:
+		var edge := Vector2i(7, y)
+		if view_at(edge) != null and view_at(edge + Vector2i.RIGHT) == null:
+			edges.append(edge)
+	if edges.is_empty():
+		for y in rows:
+			if view_at(Vector2i(cols - 1, y)) != null:
+				edges.append(Vector2i(cols - 1, y))
+	if edges.is_empty():
+		return
+	var from_cell: Vector2i = edges.pick_random()
 	var v := view_at(from_cell)
 	if v != null:
 		v.set_state("hint_glow")
 		_hint_nodes = [from_cell]
-	var arrow := Sprite2D.new()
-	arrow.texture = Art.tex("board/hint_arrow")
-	arrow.scale = Vector2.ONE * cell / 256.0 * 0.9
 	var start := center(from_cell)
-	var target := Vector2(8.5 * cell, start.y)
+	var target := start + Vector2(cell, 0)
 	if stage == 2:
-		target = Vector2(8 * cell + 220, start.y)
+		target.x = get_viewport_rect().size.x - global_position.x - cell * 0.3
 	elif stage >= 3:
 		target = thumb_local
+	_hint_arrow(start, target)
+
+
+func _hint_arrow(start: Vector2, target: Vector2) -> void:
 	var dir := (target - start).normalized()
+	if dir == Vector2.ZERO:
+		return
+	var arrow := Sprite2D.new()
+	arrow.texture = Art.tex("board/hint_arrow")
+	arrow.scale = Vector2.ONE * cell / arrow.texture.get_width() * 0.68
 	arrow.rotation = dir.angle() + PI  # The art points left.
-	arrow.position = start + dir * cell * 0.75
-	arrow.modulate = Color(1, 1, 1, 0)
+	var end := target - dir * cell * 0.24
+	var begin := end - dir * minf(cell * 0.40, target.distance_to(start) * 0.4)
+	arrow.position = begin
+	arrow.modulate.a = 0.0
 	overlay.add_child(arrow)
-	var tw := arrow.create_tween()
-	tw.tween_property(arrow, "modulate:a", 1.0, 0.2)
-	var reach := minf((target - start).length() - cell * 0.4, cell * 1.4)
-	var loop := arrow.create_tween().set_loops()
-	loop.tween_property(arrow, "position", start + dir * reach, 0.45).set_trans(Tween.TRANS_SINE)
-	loop.tween_property(arrow, "position", start + dir * cell * 0.75, 0.45).set_trans(Tween.TRANS_SINE)
+	arrow.create_tween().tween_property(arrow, "modulate:a", 1.0, 0.16)
+	var loop := arrow.create_tween().set_loops().set_trans(Tween.TRANS_SINE)
+	loop.tween_property(arrow, "position", end, 0.45)
+	loop.tween_property(arrow, "position", begin, 0.45)
 	_hint_nodes.append(arrow)
 
 
@@ -673,7 +690,7 @@ func wrong_shadows(seconds: float, stage: int) -> void:
 		tw.parallel().tween_property(shadow_over, "position:y", -rows * cell * 0.1, seconds * 0.6).set_trans(Tween.TRANS_SINE)
 		tw.tween_interval(seconds * 0.3)
 		tw.tween_property(shadow_over, "modulate", Color(0, 0, 0, 0), 0.6)
-	await get_tree().create_timer(seconds).timeout
+	await get_tree().create_timer(seconds, false).timeout
 	for v in views.values():
 		if is_instance_valid(v):
 			v.shadow_dir = Vector2.ZERO
@@ -731,7 +748,7 @@ func rewind_to_board() -> void:
 		var t := board.tile_at(p)
 		if t != null:
 			grid[p] = t.id
-	await get_tree().create_timer(0.36).timeout
+	await get_tree().create_timer(0.36, false).timeout
 	busy = false
 
 
@@ -782,5 +799,5 @@ func intro_drop() -> void:
 		var dur := 0.38
 		_drop(v, to, dur, delay)
 		longest = maxf(longest, delay + dur)
-	await get_tree().create_timer(longest + 0.15).timeout
+	await get_tree().create_timer(longest + 0.15, false).timeout
 	busy = false

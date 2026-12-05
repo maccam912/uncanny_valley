@@ -52,15 +52,19 @@ func build() -> void:
 
 
 func _claim(i: int) -> void:
+	if closing or i != int(Save.data.pact_tiers):
+		return
 	Save.data.pact_tiers = i + 1
-	Save.say_yes("pact_tier_%d" % (i + 1))
 	match i:
 		0:
 			Save.data.coins = int(Save.data.coins) + 50
+		1:
+			Save.grant_booster("Lantern")
 		2:
 			Save.data.lives = mini(5, int(Save.data.lives) + 1)
+	Save.say_yes("pact_tier_%d" % (i + 1))
 	Sfx.play("claim", 0.85)
-	Save.save_game()
 	finish("claimed")
+	await closed
 	var again := PactPopup.new()
 	App.app.open_popup(again)

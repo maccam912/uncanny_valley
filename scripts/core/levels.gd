@@ -154,6 +154,25 @@ static func get_level(n: int) -> Dictionary:
 	}
 
 
+static func postgame_title(ending: String, round_number: int) -> String:
+	return "Level %d" % round_number if ending == "out" else "Endless %d" % round_number
+
+
+static func postgame_level(round_number: int, ending: String) -> Dictionary:
+	# Revisit the authored goal and shape combinations with a fresh board each lap.
+	var start := 0 if ending == "out" else 10
+	var template := 1 + posmod(round_number - 1 + start, 30)
+	var def := get_level(template)
+	def.world = 1
+	def.stuck = 0
+	def.charm = ""
+	def.seed = 32003 + round_number * 7919
+	for goal in def.goals:
+		if goal.type == "collect":
+			goal.kind = posmod(goal.kind + (round_number - 1) / 30, Board.KINDS)
+	return def
+
+
 static func stuck_tiles(n: int) -> int:
 	## Seals that refuse to move: first at W2-5, more each world.
 	var w := world_of(n)

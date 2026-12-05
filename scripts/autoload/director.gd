@@ -34,6 +34,14 @@ const BEATS := {
 	60: "door_opens",
 }
 
+# One ambient cue is offered at a time. Swaps and idle hints can claim theirs
+# between the visual/audio polls; an unclaimed cue expires at the next offer.
+const AMBIENT_COOLDOWNS := {
+	"phantom_hint": 12.0, "missing_texture": 6.0, "lowres": 20.0,
+	"missing_bar": 18.0, "wrong_shadows": 25.0, "dead_silence": 40.0,
+	"self_cascade": 25.0, "undo": 30.0,
+}
+
 const PRAISE := [
 	[],
 	["Spooky!", "Hexcellent!", "Wicked!"],
@@ -121,6 +129,10 @@ var session_started := 0.0
 var stress := 0.0
 var _cooldowns := {}
 var _budget := 0.0
+var _elapsed := 0.0
+var _last_offer := {}
+var _pending := ""
+var _debut := ""
 var force_world := 0  # Debug: pretend to be in this world.
 
 
@@ -135,8 +147,8 @@ func _process(delta: float) -> void:
 # ------------------------------------------------------------ queries
 
 func unlocked(id: String, n: int) -> bool:
-	if Save.data.get("ending", "") == "out":
-		return false  # Nothing is inside anymore.
+	if Save.data.get("ending", "") != "":
+		return false
 	return n >= int(FIRST.get(id, 999))
 
 
@@ -151,7 +163,7 @@ func is_build_level(n: int) -> bool:
 
 
 func beat_for(n: int) -> String:
-	if Save.data.get("ending", "") == "out":
+	if Save.data.get("ending", "") != "":
 		return ""
 	return BEATS.get(n, "")
 
@@ -180,7 +192,7 @@ func compute_stress() -> float:
 
 func ambient_rate(n: int) -> float:
 	## Ambient glitches per minute for this level.
-	if is_clean_level(n) or Save.data.get("ending", "") == "out":
+	if is_clean_level(n) or Save.data.get("ending", "") != "":
 		return 0.0
 	var w := Levels.world_of(n)
 	var base: float = [0.0, 0.6, 1.0, 1.6, 2.2, 3.0, 4.0][clampi(w, 0, 6)]
@@ -190,33 +202,70 @@ func ambient_rate(n: int) -> float:
 
 
 func begin_level(n: int) -> void:
-	_budget = 0.0
+	_elapsed = 0.0
+	_budget = 0.35
+	_pending = ""
+	_debut = ""
+	_last_offer.clear()
 	_cooldowns.clear()
+	for id in AMBIENT_COOLDOWNS:
+		# The first phantom hint is tied to the idle hint itself.
+		if id != "phantom_hint" and FIRST[id] == n and unlocked(id, n):
+			_debut = id
+			break
 	compute_stress()
 
 
 func tick(n: int, delta: float) -> void:
+	_elapsed += delta
+	if _debut != "":
+		return
 	_budget += ambient_rate(n) * delta / 60.0
-
-
-func roll(id: String, n: int, cooldown := 8.0) -> bool:
-	## Spends ambient budget on a glitch if it's unlocked and off cooldown.
-	if not unlocked(id, n) or is_clean_level(n):
-		return false
-	var now := Time.get_ticks_msec() / 1000.0
-	if now < float(_cooldowns.get(id, 0.0)):
-		return false
 	if _budget < 1.0:
+		return
+	_budget = fmod(_budget, 1.0)
+	# Randomize ties, then give cues which have waited longest first choice.
+	# Poll order (or constant swapping) can never monopolize the budget.
+	var candidates := []
+	var oldest := INF
+	for id in AMBIENT_COOLDOWNS:
+		if not unlocked(id, n) or _elapsed < float(_cooldowns.get(id, 0.0)):
+			continue
+		if id == "dead_silence" and not is_build_level(n):
+			continue
+		var offered := float(_last_offer.get(id, -1.0))
+		if offered < oldest:
+			oldest = offered
+			candidates.clear()
+		if offered == oldest:
+			candidates.append(id)
+	_pending = "" if candidates.is_empty() else candidates.pick_random()
+	if _pending != "":
+		_last_offer[_pending] = _elapsed
+
+
+func roll(id: String, n: int) -> bool:
+	if not unlocked(id, n):
 		return false
-	_budget -= 1.0
-	_cooldowns[id] = now + cooldown
+	if id == _debut:
+		# Move-linked debuts are timed by their move; give a fresh screen
+		# a moment to settle before a timed audio or display cue.
+		if id not in ["self_cascade", "undo"] and _elapsed < 4.0:
+			return false
+		_debut = ""
+	elif _pending == id:
+		_pending = ""
+	else:
+		return false
+	_last_offer[id] = _elapsed
+	_cooldowns[id] = _elapsed + float(AMBIENT_COOLDOWNS[id])
 	return true
 
 
 func eye_bias(n: int) -> float:
 	## Eye odds rise every world; by W6 most refills are eyes.
 	var w := Levels.world_of(n)
-	if n < 7:
+	if not unlocked("lucky_streak", n):
 		return 0.0
 	return [0.0, 0.1, 0.25, 0.5, 0.9, 1.6, 4.5][clampi(w, 0, 6)]
 

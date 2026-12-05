@@ -33,11 +33,17 @@ var _plea_clock := 6.0
 var _t := 0.0
 var _shake := 0.0
 var _hand: TextureRect
+var _shown_grid: Array = []
+var _shown_rows: Array = []
+var _fx: Fx
+var _touches := {}
+var _mouse_down := false
+var _foreground := true
 
 
 func _ready() -> void:
 	var board := clampi(int(Save.data.finale_board), 0, FinaleBoard.BOARDS - 1)
-	Sfx.music("w1")
+	Sfx.music("w1_begging")
 	Sfx.ambience("")
 	App.app.set_persistent_tint(0.0)
 	stage = Control.new()
@@ -57,6 +63,8 @@ func _ready() -> void:
 	grid_view.draw.connect(_draw_grid)
 	grid_view.gui_input.connect(_grid_input)
 	stage.add_child(grid_view)
+	_fx = Fx.new()
+	grid_view.add_child(_fx)
 	_hand = UI.texture_rect("board/specials/hand_grab/01_open", Vector2(150, 150))
 	_hand.visible = false
 	stage.add_child(_hand)
@@ -87,9 +95,9 @@ func _build_hud() -> void:
 	crack_icon = UI.texture_rect("board/seals/intact", Vector2(90, 90))
 	crack_icon.position = Vector2(stage.size.x - 120, 40)
 	stage.add_child(crack_icon)
-	var hint := UI.label("Fill the board. Don't let three line up.", 22, UI.CREAM, UI.WET_BLACK, 6)
-	hint.size = Vector2(stage.size.x, 40)
-	hint.position = Vector2(0, 260)
+	var hint := UI.label("Choose a tile, then an empty space.\nKeep three of a kind apart.", 26, UI.CREAM, UI.WET_BLACK, 6)
+	hint.size = Vector2(stage.size.x, 68)
+	hint.position = Vector2(0, 238)
 	stage.add_child(hint)
 
 
@@ -110,6 +118,9 @@ func _build_tray() -> void:
 		b.custom_minimum_size = Vector2(110, 110)
 		b.pivot_offset = Vector2(55, 55)
 		b.pressed.connect(_select.bind(i))
+		b.draw.connect(func():
+			if selected == i:
+				b.draw_arc(b.size / 2.0, b.size.x * 0.49, 0, TAU, 64, UI.GOLD, 3.0, true))
 		tray_box.add_child(b)
 		tray_buttons.append(b)
 
@@ -119,7 +130,7 @@ func _load_board(i: int) -> void:
 	Save.data.finale_board = i
 	Save.save_game()
 	var world := FinaleBoard.BOARDS - i  # board 0 looks like W6, board 5 like W1
-	bg.texture = Art.tex("environments/playfields/" + Art.MAPS[world - 1])
+	bg.texture = Art.playfield(world)
 	bg.modulate = Color(0.5, 0.42, 0.5) if world >= 4 else Color(0.8, 0.75, 0.82)
 	App.app.set_persistent_tint(0.4 if world == 6 else (0.15 if world == 5 else 0.0))
 	nibs.set_world(world)
@@ -134,19 +145,30 @@ func _setup_flip() -> void:
 		_intro_lines()
 		return
 	stage.rotation = PI
-	flip_hint = Control.new()
-	flip_hint.size = Vector2(get_viewport_rect().size.x, 200)
-	flip_hint.position = Vector2(0, get_viewport_rect().size.y - 260)
+	var prompt := PanelContainer.new()
+	var surface := StyleBoxFlat.new()
+	surface.bg_color = Color("261525")
+	surface.border_color = Color("b38a67")
+	surface.set_border_width_all(3)
+	surface.set_corner_radius_all(24)
+	surface.set_content_margin_all(18)
+	prompt.add_theme_stylebox_override("panel", surface)
+	flip_hint = prompt
+	flip_hint.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	flip_hint.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	flip_hint.grow_vertical = Control.GROW_DIRECTION_BOTH
 	add_child(flip_hint)
+	var actions := VBoxContainer.new()
+	actions.add_theme_constant_override("separation", 12)
+	prompt.add_child(actions)
 	var l := UI.label("Turn it over.", 40, UI.CREAM, UI.WET_BLACK, 12)
-	l.size = Vector2(flip_hint.size.x, 60)
-	flip_hint.add_child(l)
+	actions.add_child(l)
 	var b := UI.button("I can't turn it", "secondary", 340)
-	b.position = Vector2((flip_hint.size.x - 340) / 2.0, 80)
 	b.pressed.connect(_flip_by_hand)
-	flip_hint.add_child(b)
+	actions.add_child(b)
 	await get_tree().create_timer(0.8).timeout
-	Sfx.voice("turn_it_over")
+	if not flipped:
+		Sfx.voice("turn_it_over")
 
 
 func _flip_by_hand() -> void:
@@ -177,6 +199,8 @@ func _intro_lines() -> void:
 # ------------------------------------------------------------ view
 
 func _refresh() -> void:
+	_shown_grid = f.grid.duplicate(true)
+	_shown_rows = f.locked_rows.duplicate()
 	var base := f.board_index * 10
 	var seals := base + f.seals_restored()
 	if f.final_phase:
@@ -189,7 +213,8 @@ func _refresh() -> void:
 		b.texture_normal = Art.tile(f.tray[i])
 		b.scale = Vector2(1.18, 1.18) if i == selected else Vector2.ONE
 		b.modulate = Color.WHITE if i == selected else Color(0.85, 0.82, 0.9)
-	nibs.flat = f.cracks == 0 and not f.final_phase
+		b.queue_redraw()
+	nibs.flat = f.final_phase or (f.cracks == 0 and f.seals_restored() > 0)
 	grid_view.queue_redraw()
 
 
@@ -208,12 +233,14 @@ func _draw_grid() -> void:
 	var socket := Art.tex("board/finale/empty_socket")
 	var restored := Art.tex("board/finale/restored_seal")
 	for y in FinaleBoard.ROWS:
-		if f.locked_rows[y]:
+		if _shown_rows[y]:
 			grid_view.draw_rect(Rect2(0, y * cell, grid_view.size.x, cell), Color(1.0, 0.85, 0.45, 0.16))
 		for x in FinaleBoard.COLS:
 			var p := Vector2i(x, y)
 			var r := _cell_rect(p).grow(-4)
-			var k := f.at(p)
+			var k: int = _shown_grid[x][y]
+			var well := Color(0.84, 0.7, 0.65, 0.10 if (x + y) % 2 == 0 else 0.06)
+			grid_view.draw_rect(r, well)
 			if k == FinaleBoard.EMPTY:
 				if f.is_last_board() and p == FinaleBoard.LAST_CELL:
 					var pulse := 0.75 + 0.25 * sin(_t * 3.0)
@@ -225,7 +252,7 @@ func _draw_grid() -> void:
 				if f.fixed.has(p):
 					tint = Color(0.8, 0.7, 0.75)
 				grid_view.draw_texture_rect(Art.tile(k), r, false, tint)
-		if f.locked_rows[y]:
+		if _shown_rows[y]:
 			grid_view.draw_texture_rect(restored, Rect2(grid_view.size.x + 2, y * cell + cell * 0.2, cell * 0.6, cell * 0.6), false)
 
 
@@ -239,8 +266,9 @@ func _process(delta: float) -> void:
 		var g := Input.get_gravity()
 		if g.length() > 1.0 and g.y > 6.0:
 			_phone_flipped()
-	if _waiting:
-		_wait -= delta
+	if _waiting and _foreground:
+		if _touches.is_empty() and not _mouse_down:
+			_wait -= delta
 		_plea_clock -= delta
 		if _plea_clock <= 0.0:
 			_plea_clock = randf_range(5.0, 8.0)
@@ -254,15 +282,34 @@ func _process(delta: float) -> void:
 
 
 func _input(e: InputEvent) -> void:
-	# Any touch at all resets the last wait.
-	if _waiting and ((e is InputEventMouseButton and e.pressed) or (e is InputEventScreenTouch and e.pressed)):
+	if e is InputEventScreenTouch:
+		if e.pressed:
+			_touches[e.index] = true
+		else:
+			_touches.erase(e.index)
+	elif e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
+		_mouse_down = e.pressed
+	else:
+		return
+	if _waiting:
 		_wait = WAIT
+
+
+func on_background() -> void:
+	_foreground = false
+	_touches.clear()
+	_mouse_down = false
+	_wait = WAIT
+
+
+func on_resume() -> void:
+	_foreground = true
 
 
 # ------------------------------------------------------------ play
 
 func _select(i: int) -> void:
-	if busy:
+	if busy or not flipped:
 		return
 	selected = i
 	Sfx.play("select", 1.0 + 0.05 * i, -6.0)
@@ -286,26 +333,31 @@ func _grid_input(e: InputEvent) -> void:
 
 func _place(p: Vector2i) -> void:
 	busy = true
+	var kind: int = f.tray[selected]
 	var r := f.place(selected, p)
 	if not r.ok:
 		busy = false
 		return
 	Sfx.play("place", randf_range(0.95, 1.05), -2.0)
-	_refresh()
+	_shown_grid[p.x][p.y] = kind
+	_fx.ring(_cell_rect(p).get_center(), cell * 0.20, cell * 0.48, 0.25, UI.GOLD, 3.0)
+	grid_view.queue_redraw()
 	if r.ending == "out":
 		_waiting = false
 		await _shatter(r.shattered)
 		_end("out")
 		return
-	if r.cracked:
-		await _shatter(r.shattered)
+	if not r.player_shattered.is_empty():
+		await _shatter(r.player_shattered)
 	for t in r.thing:
 		await _thing(t)
 		if t.type == "swap":
-			await _shatter(r.shattered)
+			await _shatter(t.shattered)
 	for y in r.rows:
 		Sfx.play("seal_restore", 1.0 + 0.06 * y, -2.0)
-		App.app.toast("A seal holds.", UI.GOLD, 0.8, 0.12)
+		Sfx.vibrate(35, 0.55)
+		for x in FinaleBoard.COLS:
+			_fx.sparkle(_cell_rect(Vector2i(x, y)).get_center(), cell, 2)
 	_refresh()
 	if r.failed:
 		await get_tree().create_timer(0.6).timeout
@@ -324,6 +376,13 @@ func _place(p: Vector2i) -> void:
 func _shatter(cells: Array) -> void:
 	if cells.is_empty():
 		return
+	# Let the player read the new line before it breaks.
+	for p in cells:
+		_fx.ring(_cell_rect(p).get_center(), cell * 0.2, cell * 0.48, 0.3, UI.PINK, 5.0)
+	await get_tree().create_timer(0.32).timeout
+	for p in cells:
+		_fx.burst(_cell_rect(p).get_center(), _shown_grid[p.x][p.y], cell, 4)
+		_shown_grid[p.x][p.y] = FinaleBoard.EMPTY
 	_shake = 1.0
 	Sfx.play("shatter", randf_range(0.9, 1.1))
 	Sfx.play("seal_crack", 0.8, -4.0)
@@ -337,7 +396,6 @@ func _shatter(cells: Array) -> void:
 	Sfx.voice("hexcellent")
 	await get_tree().create_timer(0.5).timeout
 	nibs.set_world(FinaleBoard.BOARDS - f.board_index)
-	_refresh()
 
 
 func _thing(t: Dictionary) -> void:
@@ -357,6 +415,20 @@ func _thing(t: Dictionary) -> void:
 			if tex:
 				_hand.texture = tex
 			await get_tree().create_timer(0.06).timeout
+		var kind_a: int = _shown_grid[a.x][a.y]
+		var kind_b: int = _shown_grid[b.x][b.y]
+		var tile_a := _moving_tile(kind_a, a)
+		var tile_b := _moving_tile(kind_b, b)
+		_shown_grid[a.x][a.y] = FinaleBoard.EMPTY
+		_shown_grid[b.x][b.y] = FinaleBoard.EMPTY
+		var swap := create_tween().set_parallel(true).set_trans(Tween.TRANS_SINE)
+		swap.tween_property(tile_a, "position", tile_b.position, 0.24)
+		swap.tween_property(tile_b, "position", tile_a.position, 0.24)
+		await swap.finished
+		tile_a.queue_free()
+		tile_b.queue_free()
+		_shown_grid[a.x][a.y] = kind_b
+		_shown_grid[b.x][b.y] = kind_a
 		Sfx.play("thud", 0.8)
 		Sfx.play("whisper", 1.0, -12.0)
 		grid_view.queue_redraw()
@@ -366,8 +438,26 @@ func _thing(t: Dictionary) -> void:
 		await tw2.finished
 		_hand.visible = false
 	elif t.type == "drop":
+		var target: Vector2i = t.pos
+		var tile := _moving_tile(t.kind, target)
+		var rest := tile.position
+		tile.position.y -= cell * 0.8
+		tile.modulate.a = 0.0
+		var drop := create_tween().set_parallel(true)
+		drop.tween_property(tile, "modulate:a", 1.0, 0.12)
+		drop.tween_property(tile, "position", rest, 0.26).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		await drop.finished
+		tile.queue_free()
+		_shown_grid[target.x][target.y] = t.kind
 		Sfx.play("land", 0.6, -2.0)
-		await get_tree().create_timer(0.2).timeout
+
+
+func _moving_tile(kind: int, p: Vector2i) -> TextureRect:
+	var rect := _cell_rect(p).grow(-4)
+	var tile := UI.tex_rect(Art.tile(kind), rect.size)
+	tile.position = rect.position
+	grid_view.add_child(tile)
+	return tile
 
 
 func _next_board() -> void:
@@ -383,7 +473,7 @@ func _next_board() -> void:
 	await get_tree().create_timer(0.45).timeout
 	_load_board(next)
 	App.app.black(0.0, 0.5)
-	var lines := ["", "You're getting better at this. Stop.", "I liked you better when you matched.", "Let me help you. Let me help.", "Look, I'm cute again. See?", "Please. Please. One more match."]
+	var lines := ["", "You're getting better at this. Stop.", "I liked you better when you matched.", "I'll give you lives forever. Just make one match.", "Look, I'm cute again. See?", "Please. Please. One more match."]
 	nibs.say(Director.fill(lines[clampi(next, 0, lines.size() - 1)]), 3.0)
 
 

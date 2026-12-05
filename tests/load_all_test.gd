@@ -36,6 +36,9 @@ func run() -> void:
 		app.open_popup(p)
 		await _frames(3)
 		check(is_instance_valid(p) and p.is_inside_tree(), "popup opens: " + cls)
+		if cls == "LevelStartPopup":
+			check(p.panel.get_theme_stylebox("panel") == root.theme.get_stylebox("panel", "PanelContainer"),
+					"the level card inherits the game theme across its canvas layer")
 		p.queue_free()
 		await _frames(1)
 	# Tear down so nothing is reported as leaked at exit.

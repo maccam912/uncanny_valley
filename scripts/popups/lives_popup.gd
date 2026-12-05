@@ -24,6 +24,7 @@ func build() -> void:
 	var invite: bool = world >= 4 and Save.data.get("ending", "") != "out"
 	var ask := add_button("Ask friends for lives!" if not invite else "Invite a friend", "primary", "share", 460)
 	if lives <= 0:
+		text("Keep playing while your hearts refill.", 24)
 		add_button("Nibs will give you one", "secondary", "gift", 460)
 	add_button("Close", "secondary", null, 300)
 	if invite:
@@ -56,14 +57,14 @@ func _tick_timer() -> void:
 
 
 func finish(value) -> void:
+	if closing:
+		return
 	match value:
 		"share":
 			_share()
 		"gift":
 			Save.data.lives = 1
 			Save.data.lives_time = int(Time.get_unix_time_from_system())
-			if Save.current_world() >= 3:
-				Save.say_yes("nibs_life")
 			Sfx.play("heart")
 			Save.save_game()
 	super.finish(value)

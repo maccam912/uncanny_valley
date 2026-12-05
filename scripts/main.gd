@@ -14,6 +14,7 @@ var glitch_mat: ShaderMaterial
 var fade: ColorRect
 var args := {}
 var _glitch_tween: Tween
+var _persistent_tint := 0.0
 var _busy := false
 
 
@@ -34,6 +35,7 @@ func _ready() -> void:
 	popups.layer = 10
 	add_child(popups)
 	popup_root = Control.new()
+	popup_root.theme = UI.make_theme()
 	popup_root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	popup_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	popups.add_child(popup_root)
@@ -110,6 +112,8 @@ func _first_screen() -> String:
 		return "warning"
 	if not bool(Save.data.terms_accepted):
 		return "terms"
+	if Save.data.ending != "":
+		return "title"
 	return "splash"
 
 
@@ -194,16 +198,25 @@ func glitch(kind: String, seconds := 0.4, strength := 1.0) -> void:
 			p.jitter = 0.2
 			p.aberration = 14.0
 			p.block = 4.0
+	p.true_palette = maxf(p.true_palette, _persistent_tint)
+	p.vignette = maxf(p.vignette, _persistent_tint)
 	for k in p.keys():
 		glitch_mat.set_shader_parameter(k, p[k])
 	_glitch_tween = create_tween()
 	_glitch_tween.tween_interval(seconds)
-	_glitch_tween.tween_callback(func(): glitch_rect.visible = false)
+	_glitch_tween.tween_callback(_restore_tint)
 
 
 func set_persistent_tint(amount: float) -> void:
 	## World 6: the true palette shows through everything a little.
-	if amount <= 0.0:
+	_persistent_tint = amount
+	if _glitch_tween and _glitch_tween.is_valid():
+		_glitch_tween.kill()
+	_restore_tint()
+
+
+func _restore_tint() -> void:
+	if _persistent_tint <= 0.0:
 		glitch_rect.visible = false
 		return
 	glitch_rect.visible = true
@@ -211,8 +224,8 @@ func set_persistent_tint(amount: float) -> void:
 	glitch_mat.set_shader_parameter("block", 1.0)
 	glitch_mat.set_shader_parameter("aberration", 0.0)
 	glitch_mat.set_shader_parameter("jitter", 0.0)
-	glitch_mat.set_shader_parameter("true_palette", amount)
-	glitch_mat.set_shader_parameter("vignette", amount)
+	glitch_mat.set_shader_parameter("true_palette", _persistent_tint)
+	glitch_mat.set_shader_parameter("vignette", _persistent_tint)
 
 
 func black(alpha: float, seconds := 0.0) -> void:

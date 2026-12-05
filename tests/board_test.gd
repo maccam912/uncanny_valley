@@ -222,14 +222,14 @@ func upward_refill() -> void:
 	var b := board_from([
 		"########", "########", "########", "cc#e####",
 		"##c#####", "########", "########", "########"])
-	b.upward_columns[2] = true
+	b.rise_next_refill = true
 	var r := b.swap(Vector2i(2, 4), Vector2i(2, 3))
 	var rising := 0
 	for s in r.steps[0].spawns:
-		if s.pos.x == 2:
-			check(s.upward and s.from.y >= b.height, "upward: column 2 refills from below")
+		if s.upward:
+			check(s.from.y >= b.height, "upward: tile refills from below")
 			rising += 1
-	check(rising == 1, "upward: exactly one tile rises in column 2")
+	check(rising == 1 and not b.rise_next_refill, "upward: one cleared column rises once")
 	check(invariants(b) == "", "upward: board still full")
 
 

@@ -14,6 +14,7 @@ func build() -> void:
 	offering = Save.current_world() >= 3 and Save.data.get("ending", "") != "out"
 	var day: int = int(Save.data.offering_day) if offering else int(Save.data.login_day)
 	var days: Array = OFFERING if offering else LOGIN
+	day = posmod(day, days.size())
 	var claimed_today: bool = Save.data.login_last == Save.today()
 	title("Daily offering" if offering else "Daily bonus!", 46, UI.BLOOD if offering else UI.PINK)
 	text("Give a little every day." if offering else "Come back every day for bigger rewards!", 24)
@@ -54,10 +55,8 @@ func build() -> void:
 		text("Come back tomorrow!" if not offering else "That's enough for today. Come back.", 26)
 		add_button("OK", "primary", null, 280)
 	else:
-		var b := add_button("Give" if offering else "Claim", "primary", null, 320)
-		b.pressed.connect(_claim.bind(day, days))
-		if offering:
-			add_button("Not today", "secondary", "no", 320)
+		add_button("Give" if offering else "Claim", "primary", "claim", 320)
+		add_button("Not today", "secondary", "no", 320)
 
 
 func _pulse(c: Control) -> void:
@@ -67,23 +66,29 @@ func _pulse(c: Control) -> void:
 	tw.tween_property(c, "scale", Vector2.ONE, 0.5).set_trans(Tween.TRANS_SINE)
 
 
-func _claim(day: int, days: Array) -> void:
-	Save.data.login_last = Save.today()
-	if offering:
-		Save.data.offering_day = mini(day + 1, days.size())
-		Save.say_yes("daily_offering")
-		Sfx.play("claim", 0.8)
-		App.app.toast("Thank you.", UI.CREAM, 1.2)
-	else:
-		Save.data.login_day = (day + 1) % days.size()
-		Save.data.coins = int(Save.data.coins) + int(days[day][2] if days[day].size() > 2 else 0)
-		Sfx.play("claim")
-		Sfx.play("coin", 1.1, -4.0)
-	Save.save_game()
-
-
 func finish(value) -> void:
-	if value == "no":
+	if closing:
+		return
+	if Save.data.ending == "" and Save.data.login_last != Save.today() and value in ["claim", "no"]:
 		Save.data.login_last = Save.today()
-		Save.say_no("daily_offering")
+		var feature := "daily_offering" if offering else "daily_login"
+		if value == "no":
+			Save.say_no(feature)
+		elif offering:
+			Save.data.offering_day = (int(Save.data.offering_day) + 1) % OFFERING.size()
+			Save.say_yes(feature)
+			Sfx.play("claim", 0.8)
+			App.app.toast("Thank you.", UI.CREAM, 1.2)
+		else:
+			var day := posmod(int(Save.data.login_day), LOGIN.size())
+			var reward: Array = LOGIN[day]
+			Save.data.login_day = (day + 1) % LOGIN.size()
+			if reward[0] == "booster":
+				Save.grant_booster(reward[1])
+			else:
+				Save.data.coins = int(Save.data.coins) + int(reward[2])
+				Sfx.play("coin", 1.1, -4.0)
+			Save.say_yes(feature)
+			Sfx.play("claim")
+			App.app.toast("+%s" % reward[1], UI.GOLD, 1.2)
 	super.finish(value)

@@ -9,6 +9,7 @@ var box: VBoxContainer
 var dim: ColorRect
 var result = null
 var dismissable := true
+var closing := false
 var width := 600.0
 
 
@@ -100,11 +101,11 @@ func close() -> void:
 
 
 func finish(value) -> void:
-	if is_queued_for_deletion():
+	if closing or is_queued_for_deletion():
 		return
+	closing = true
 	result = value
 	Sfx.play("close", 1.0, -6.0)
-	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var tw := create_tween().set_parallel(true)
 	tw.tween_property(panel, "scale", Vector2(0.7, 0.7), 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN)
 	tw.tween_property(self, "modulate:a", 0.0, 0.16)

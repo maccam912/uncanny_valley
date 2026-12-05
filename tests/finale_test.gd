@@ -67,6 +67,18 @@ func _thing_swaps() -> void:
 	check(not s.is_empty(), "finds a forcing swap")
 	f.locked_rows[0] = true
 	check(f.find_forcing_swap().is_empty(), "locked rows can't be swapped")
+	f.locked_rows[0] = false
+	# A player can shatter a line on the same turn the Hand forces a second one.
+	# Each actor's animation needs only the tiles broken by that actor.
+	var c: int = f.kinds[2]
+	f.grid[0][4] = c
+	f.grid[1][4] = c
+	f.tray[0] = c
+	var turn := f.place(0, Vector2i(2, 4))
+	check(f.cracks == 2 and turn.player_shattered.size() == 3, "the placed tile breaks its own line")
+	check(turn.thing.size() == 1 and turn.thing[0].shattered.size() == 3, "the hand breaks a separate line")
+	for p in turn.thing[0].shattered:
+		check(p.y == 0 and not turn.player_shattered.has(p), "hand playback skips the player's earlier break")
 
 
 func _last_seal() -> void:

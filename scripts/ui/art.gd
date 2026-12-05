@@ -48,12 +48,21 @@ static func world_frame(world: int) -> Texture2D:
 	return tex("board/worlds/world_%02d/frame" % clampi(world, 1, 6))
 
 
+static func ending_mascot(ending: String) -> Texture2D:
+	var name: String = {"out": "replacement_mascot", "never": "nibs_sealed_gold_lock"}.get(ending, "nibs_sealed")
+	return tex("characters/finale/" + name)
+
+
 static func world_rug(world: int) -> Texture2D:
 	return tex("board/worlds/world_%02d/rug" % clampi(world, 1, 6))
 
 
 static func world_map(world: int) -> Texture2D:
 	return tex("environments/maps/" + MAPS[clampi(world, 1, 6) - 1])
+
+
+static func playfield(world: int) -> Texture2D:
+	return tex("environments/playfields/" + MAPS[clampi(world, 1, 6) - 1])
 
 
 static func heart(world: int, beat := false) -> Texture2D:

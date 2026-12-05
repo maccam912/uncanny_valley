@@ -25,15 +25,15 @@ func build() -> void:
 			row.add_child(tr)
 			_close_eye.call_deferred(tr, 0.4 + 0.25 * i)
 		box.add_child(row)
-	var hearts := HBoxContainer.new()
-	hearts.alignment = BoxContainer.ALIGNMENT_CENTER
-	Save.refresh_lives()
-	for i in 5:
-		var h := UI.tex_rect(Art.heart(world), Vector2(56, 56))
-		h.modulate = Color.WHITE if i < int(Save.data.lives) - 1 else Color(0.4, 0.4, 0.45, 0.6)
-		hearts.add_child(h)
-	box.add_child(hearts)
-	text("Trying again costs a life." if int(Save.data.lives) > 1 else "Out of lives? Nibs will give you one. Just for you.", 24)
+	if Save.data.ending == "":
+		var hearts := row()
+		Save.refresh_lives()
+		for i in 5:
+			var h := UI.tex_rect(Art.heart(world), Vector2(56, 56))
+			h.modulate = Color.WHITE if i < int(Save.data.lives) - 1 else Color(0.4, 0.4, 0.45, 0.6)
+			hearts.add_child(h)
+		if int(Save.data.lives) <= 1:
+			text("You can keep playing while your hearts refill.", 24)
 	if not used_extra:
 		var ad := UI.button("+5 moves (watch ad)", "secondary", 460)
 		ad.icon = Art.tex("ui/controls/watch_ad")
@@ -54,6 +54,8 @@ func _close_eye(tr: TextureRect, delay: float) -> void:
 
 
 func _watch_ad() -> void:
+	if closing or App.app.popup_root.get_child(-1) != self:
+		return
 	var ad := AdPlayer.new()
 	ad.world = world
 	ad.level_n = n

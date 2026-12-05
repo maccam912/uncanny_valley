@@ -16,6 +16,7 @@ var missing_eye := false
 var finger := Vector2.INF
 var bounce := 0.0
 var flat := false  # Finale: snaps back to the W1 sticker when you're winning
+var fixed_portrait: Texture2D
 var bubble: PanelContainer
 var bubble_label: Label
 var _bubble_tween: Tween
@@ -78,6 +79,10 @@ func _draw() -> void:
 	var pivot := Vector2(box.x / 2.0, box.y)
 	draw_set_transform(pivot + (origin - pivot) * sc, 0.0, sc)
 	var r := Rect2(Vector2.ZERO, draw_size)
+	if fixed_portrait != null:
+		draw_texture_rect(fixed_portrait, r, false)
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		return
 	if w == 3:
 		# The shadow is taller than it is.
 		var sh := Art.tex("characters/nibs/world_03_vinyl/oversized_shadow")
@@ -164,7 +169,7 @@ func hop() -> void:
 
 
 func say(text: String, seconds := 3.2, voice := true) -> void:
-	if text == "":
+	if text == "" or fixed_portrait != null:
 		return
 	bubble_label.text = text
 	bubble_label.visible_ratio = 0.0

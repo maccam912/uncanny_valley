@@ -1,0 +1,166 @@
+extends "res://tests/test_base.gd"
+## Drive the map, start card, board and results using viewport input.
+
+var app
+var save
+
+
+func run() -> void:
+	save = root.get_node("Save")
+	app = load("res://main.tscn").instantiate()
+	root.add_child(app)
+	await process_frame
+	for ending in ["sealed", "never", "out"]:
+		await _play_round(ending)
+	save.data = save.defaults()
+	save.data.lives = 0
+	save.data.lives_time = int(Time.get_unix_time_from_system())
+	app.go("map", {}, false)
+	await _frames(10)
+	await _press(app.screen, "Play 1")
+	check(app.has_popup() and _button(app.popup_root, "Play!") != null, "empty hearts allow level entry")
+	check(save.data.consent == 0 and save.data.lives == 0, "entry needs no gift or consent")
+	await _press(app.popup_root, "Play!")
+	await _frames(200)
+	await _lose_and_retry(0)
+	check(save.data.lives == 0 and save.data.consent == 0, "retry at zero hearts is immediate and free")
+	app.queue_free()
+	await _frames(4)
+	root.theme = null
+	load("res://scripts/ui/ui.gd").set("theme", null)
+	load("res://scripts/ui/art.gd").get("_cache").clear()
+	load("res://scripts/ui/art.gd").get("_fonts").clear()
+	load("res://scripts/main.gd").set("app", null)
+	root.get_node("Sfx").shutdown()
+	await _frames(3)
+
+
+func _play_round(ending: String) -> void:
+	save.data = save.defaults()
+	save.data.unlocked = 60
+	for n in range(1, 61):
+		save.data.cleared.append(n)
+	save.data.ending = ending
+	save.data.warning_seen = true
+	save.data.terms_accepted = true
+	save.data.consent = 0 if ending == "never" else 7
+	save.data.match_total = 4312
+	save.data.stars["1"] = 2
+	var round_number := 61 if ending == "out" else (10 if ending == "sealed" else 1)
+	save.data.postgame_round = round_number
+	var original: Dictionary = save.data.duplicate(true)
+	check(app._first_screen() == "title", ending + " launches to the matching title art")
+	app.go("title", {}, false)
+	await _frames(5)
+	_tap(app.size * 0.5)
+	await _frames(45)
+	check(app.screen_name == "map", ending + " title opens map")
+	if app.screen_name != "map":
+		return
+	var caption := Levels.postgame_title(ending, round_number)
+	check(app.screen.current == round_number and app.screen.nodes.size() == 10, ending + " has its own map progress")
+	var node = app.screen._find_node(round_number)
+	check(node != null and node.state == "selected", ending + " active node reachable")
+	check(app.screen.door_rect.size == Vector2.ZERO, ending + " closes the finale route")
+	await _press(app.screen, caption)
+	await _press(app.popup_root, "Play!")
+	await _frames(200)
+	check(app.screen_name == "level", ending + " launches from the start card")
+	if app.screen_name != "level":
+		return
+	var level = app.screen
+	check(level.board_title == caption and level.round_number == round_number, ending + " starts the selected round")
+	check(level.world == 1 and level.session.board.width == 8 and not level.session.cannot_fail, ending + " uses ordinary match rules")
+	check(not level._plan.lucky and not level._plan.phantom and level._plan.beat == "", ending + " suppresses story beats")
+	check(level.nibs.fixed_portrait.resource_path.contains("replacement_mascot" if ending == "out" else "nibs_sealed"),
+			ending + " shows its own mascot")
+	check(level.seal_label.visible == (ending != "out"), ending + " seal indicator")
+	if ending != "out":
+		check(save.seals_left() == 60, ending + " holds all sixty seals")
+	var eyes := 0
+	for v in level.board_view.views.values():
+		if v.kind == Board.EYE:
+			eyes += 1
+			check(v.can_blink == (ending != "out"), ending + " eye behavior")
+	check(eyes > 0, "playtest has eye tiles")
+	if ending == "never":
+		await _lose_and_retry(round_number)
+		level = app.screen
+	var swaps := 0
+	while level._playing and swaps < 25:
+		var moves: Array = level.session.board.find_moves()
+		if moves.is_empty():
+			break
+		var m: Dictionary = moves.front()
+		_swap(level, m)
+		swaps += 1
+		for frame in 10000:
+			await process_frame
+			if app.has_popup() or level._playing:
+				break
+	check(level.session.state == "won" and app.has_popup(), "%s reached results in %d swaps" % [ending, swaps])
+	if level.session.state != "won" or not app.has_popup():
+		return
+	await _frames(290)
+	await _press(app.popup_root, "Continue")
+	await _frames(130)
+	check(app.screen_name == "map" and save.data.postgame_round == round_number + 1, ending + " opens next round")
+	check(_button(app.screen, Levels.postgame_title(ending, round_number + 1)) != null, ending + " next round is playable")
+	check(int(save.data.postgame_stars.get(str(round_number), 0)) > 0 and save.data.postgame_best_score > 0,
+			ending + " saves the postgame result")
+	for key in ["consent", "match_total", "matches_by_kind", "cleared", "stars", "best", "coins", "piggy",
+			"event_hours_off", "beats_seen", "letters", "unlocked", "win_streak", "loss_streak", "lives", "ending"]:
+		check(save.data[key] == original[key], ending + " preserves campaign " + key)
+
+
+func _lose_and_retry(round_number: int) -> void:
+	var level = app.screen
+	level.def.goals = [{"type": "score", "target": 999999}]
+	level.session.moves_left = 1
+	_swap(level, level.session.board.find_moves().front())
+	for frame in 2000:
+		await process_frame
+		if app.has_popup():
+			break
+	check(level.session.state == "failed" and app.has_popup(), "running out of moves ends the attempt")
+	await _frames(40)
+	await _press(app.popup_root, "Try again")
+	await _frames(200)
+	check(app.screen_name == "level" and app.screen.round_number == round_number and app.screen._attempt == 1,
+			"retry restarts the same board")
+
+
+func _swap(level: Control, move: Dictionary) -> void:
+	var view = level.board_view
+	_tap(view.get_global_transform() * view.center(move.a))
+	_tap(view.get_global_transform() * view.center(move.b))
+
+
+func _button(parent: Node, caption: String) -> Button:
+	for node in parent.find_children("*", "Button", true, false):
+		if node.text == caption and node.is_visible_in_tree():
+			return node
+	return null
+
+
+func _press(parent: Node, caption: String) -> void:
+	var b := _button(parent, caption)
+	check(b != null and not b.disabled, "can press " + caption)
+	if b != null:
+		_tap(b.get_global_rect().get_center())
+	await _frames(28)
+
+
+func _tap(point: Vector2) -> void:
+	for pressed in [true, false]:
+		var e := InputEventMouseButton.new()
+		e.button_index = MOUSE_BUTTON_LEFT
+		e.pressed = pressed
+		e.position = point
+		e.global_position = point
+		root.push_input(e, true)
+
+
+func _frames(count: int) -> void:
+	for i in count:
+		await process_frame

@@ -29,7 +29,9 @@ func build() -> void:
 
 
 func finish(value) -> void:
-	if value == "crack":
+	if closing:
+		return
+	if value == "crack" and Save.data.ending == "" and int(Save.data.piggy) >= CRACK_AT:
 		var seal: bool = Save.current_world() >= 3 and Save.data.get("ending", "") != "out"
 		Save.data.coins = int(Save.data.coins) + int(Save.data.piggy)
 		Save.data.piggy = 0
@@ -38,8 +40,7 @@ func finish(value) -> void:
 		Sfx.play("coin", 1.0, -2.0)
 		if seal:
 			Save.data.extra_seals_broken = int(Save.data.extra_seals_broken) + 1
-			Save.say_yes("piggy_bank")
 			Sfx.play("seal_crack", 0.8, -2.0)
 			App.app.toast("A seal broke.", UI.CREAM, 1.4)
-		Save.save_game()
+		Save.say_yes("piggy_bank")
 	super.finish(value)

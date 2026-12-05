@@ -43,6 +43,8 @@ func _star_pos(i: int) -> Vector2:
 
 
 func _tap(i: int) -> void:
+	if closing or _lit > 0 or Save.data.rated:
+		return
 	_lit = i + 1
 	for k in 5:
 		_stars[k].modulate = Color.WHITE if k < _lit else Color(0.45, 0.4, 0.5, 0.7)
@@ -79,6 +81,8 @@ func _draw_lines() -> void:
 
 
 func finish(value) -> void:
+	if closing or (_lit > 0 and value != "rated"):
+		return
 	if value == "no":
 		Save.say_no("rate_us")
 	super.finish(value)

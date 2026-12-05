@@ -16,6 +16,8 @@ const KIND_NAMES := ["candle", "moon", "skull", "eye", "bat", "potion"]
 
 enum Special { NONE, LINE_H, LINE_V, BOMB, ORB, HAND }
 
+const BOOSTERS := {"Lantern": Special.LINE_V, "Crystal Ball": Special.ORB, "Cauldron": Special.BOMB}
+
 const TILE_POINTS := 20
 const CREATE_POINTS := {Special.LINE_H: 60, Special.LINE_V: 60, Special.BOMB: 90, Special.ORB: 150, Special.HAND: 60}
 
@@ -48,7 +50,7 @@ var next_id := 1
 var eye_bias := 0.0  # extra weight added to the eye tile in refills
 var lucky_queue := 0  # forced eye drops remaining (the "Lucky!" streak)
 var pending_letters: Array[String] = []  # charm letters waiting to drop
-var upward_columns := {}  # column -> true: next refill in that column rises from below
+var rise_next_refill := false  # one column refills from below on the next clear
 var hand_mode := false  # 4-matches make the Hand instead of a lantern
 var hand_wild := 0.0  # chance the Hand grabs a row the player did not target
 var realistic_column := -1  # tiles spawning in this column are drawn "real"
@@ -239,6 +241,29 @@ func set_tile(p: Vector2i, kind: int, special := Special.NONE) -> Tile:
 	t.special = special
 	grid[p.x][p.y] = t
 	return t
+
+
+func place_booster(booster: String) -> bool:
+	if not BOOSTERS.has(booster):
+		return false
+	# Put it on a tile the player can already use in a match on the opening board.
+	for move in find_moves():
+		var a: Vector2i = move.a
+		var b: Vector2i = move.b
+		_raw_swap(a, b)
+		var tile: Tile = null
+		for destination in [a, b]:
+			var candidate := tile_at(destination)
+			if _would_match_at(destination) and candidate.special == Special.NONE and not candidate.real:
+				tile = candidate
+				break
+		_raw_swap(a, b)
+		if tile != null:
+			tile.special = BOOSTERS[booster]
+			if tile.special == Special.ORB:
+				tile.kind = -1
+			return true
+	return false
 
 
 # ---------------------------------------------------------------- matching
@@ -620,7 +645,7 @@ func _resolve(swap_cells: Array, forced: Array) -> Array:
 			break
 		combo += 1
 		biggest_combo = maxi(biggest_combo, combo)
-		var step := {"combo": combo, "groups": [], "activations": [], "cleared": [], "created": [], "falls": [], "spawns": [], "score": 0, "letters": [], "seals": []}
+		var step := {"combo": combo, "groups": [], "activations": [], "cleared": [], "created": [], "falls": [], "spawns": [], "score": 0, "letters": [], "seals": [], "cleared_by_kind": [0, 0, 0, 0, 0, 0]}
 		var clear := {}  # Vector2i -> true
 		var creations := []  # {pos, special, kind}
 		var protected := {}  # cells becoming specials
@@ -682,7 +707,7 @@ func _resolve(swap_cells: Array, forced: Array) -> Array:
 				continue
 			step.cleared.append(t.to_dict(c))
 			if t.kind >= 0 and t.kind < KINDS and t.special != Special.ORB:
-				cleared_by_kind[t.kind] += 1
+				step.cleared_by_kind[t.kind] += 1
 			if t.letter != "":
 				letters_collected.append(t.letter)
 				step.letters.append(t.letter)
@@ -701,10 +726,12 @@ func _resolve(swap_cells: Array, forced: Array) -> Array:
 				t.kind = -1
 			# The tile that became special still counts toward its colour's goal.
 			if cr.kind >= 0:
-				cleared_by_kind[cr.kind] += 1
+				step.cleared_by_kind[cr.kind] += 1
 			specials_made += 1
 			gained += CREATE_POINTS.get(cr.special, 0) * combo
 			step.created.append({"id": t.id, "pos": cr.pos, "kind": t.kind, "special": cr.special, "from_kind": cr.kind})
+		for k in KINDS:
+			cleared_by_kind[k] += step.cleared_by_kind[k]
 		step.score = gained
 		var moved := _gravity_and_refill(step)
 		recent = moved
@@ -743,8 +770,13 @@ func _choose_special_cell(g: Dictionary, recent: Array, spec: int) -> Vector2i:
 
 func _gravity_and_refill(step: Dictionary) -> Array:
 	var moved := []
+	var rising_column := -1
+	if rise_next_refill and not step.cleared.is_empty():
+		var tile: Dictionary = step.cleared[rng.randi_range(0, step.cleared.size() - 1)]
+		rising_column = tile.pos.x
+		rise_next_refill = false
 	for x in width:
-		var upward: bool = upward_columns.get(x, false)
+		var upward := x == rising_column
 		var slots: Array[int] = []
 		if upward:
 			for y in height:
@@ -785,7 +817,6 @@ func _gravity_and_refill(step: Dictionary) -> Array:
 			d["upward"] = upward
 			step.spawns.append(d)
 			moved.append(Vector2i(x, y))
-	upward_columns.clear()
 	return moved
 
 
@@ -865,7 +896,7 @@ func save_state() -> Dictionary:
 	return {
 		"tiles": tiles, "next_id": next_id, "cleared": cleared_by_kind.duplicate(),
 		"matches": matches_made, "letters": letters_collected.duplicate(), "seals": seals_broken,
-		"specials": specials_made, "rng_state": rng.state,
+		"specials": specials_made, "rng_state": rng.state, "rise_next_refill": rise_next_refill,
 	}
 
 
@@ -887,3 +918,4 @@ func load_state(s: Dictionary) -> void:
 	seals_broken = s.seals
 	specials_made = s.specials
 	rng.state = s.rng_state
+	rise_next_refill = s.get("rise_next_refill", false)

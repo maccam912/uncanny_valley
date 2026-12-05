@@ -35,6 +35,7 @@ func defaults() -> Dictionary:
 		"matches_by_kind": [0, 0, 0, 0, 0, 0],
 		"letters": "",
 		"coins": 120,
+		"boosters": {},
 		"lives": 5,
 		"lives_time": 0,
 		"piggy": 0,
@@ -54,10 +55,15 @@ func defaults() -> Dictionary:
 		},
 		"ending": "",
 		"endings_seen": [],
+		"postgame_round": 1,
+		"postgame_stars": {},
+		"postgame_best_score": 0,
 		"rated": false,
 		"rate_stars": 0,
 		"notify_asked": false,
 		"notify_allowed": false,
+		"note_session": 0,
+		"last_note_day": "",
 		"terms_updated_accepted": false,
 		"pact_tiers": 0,
 		"ads_watched": 0,
@@ -100,10 +106,23 @@ func load_game() -> void:
 func save_game() -> void:
 	if test_mode:
 		return
-	var f := FileAccess.open(PATH, FileAccess.WRITE)
+	# A match can be recorded just as the app is suspended. Keep the last
+	# complete save until all of the replacement has been written.
+	var pending := PATH + ".tmp"
+	var f := FileAccess.open(pending, FileAccess.WRITE)
 	if f == null:
+		push_warning("Could not open the save file: " + error_string(FileAccess.get_open_error()))
 		return
-	f.store_string(JSON.stringify(data, "\t"))
+	var written := f.store_string(JSON.stringify(data))
+	f.close()
+	if written:
+		var err := DirAccess.rename_absolute(pending, PATH)
+		if err == OK:
+			return
+		push_warning("Could not replace the save file: " + error_string(err))
+	else:
+		push_warning("Could not write the save file.")
+	DirAccess.remove_absolute(pending)
 
 
 func reset_all() -> void:
@@ -135,12 +154,22 @@ func cleared_count() -> int:
 
 
 func seals_left() -> int:
+	if data.ending in ["sealed", "never"]:
+		return Levels.COUNT
 	## The honest seal count: sixty, minus every cleared level, minus piggy cracks.
 	return maxi(0, 60 - cleared_count() - int(data.extra_seals_broken))
 
 
 func stars_for(n: int) -> int:
 	return int(data.stars.get(str(n), 0))
+
+
+func record_postgame_win(round_number: int, stars: int, score: int) -> void:
+	var best_stars := int(data.postgame_stars.get(str(round_number), 0))
+	data.postgame_stars[str(round_number)] = maxi(best_stars, stars)
+	data.postgame_round = maxi(int(data.postgame_round), round_number + 1)
+	data.postgame_best_score = maxi(int(data.postgame_best_score), score)
+	save_game()
 
 
 func record_win(n: int, stars: int, score: int) -> void:
@@ -166,9 +195,25 @@ func record_loss() -> void:
 
 
 func record_matches(by_kind: Array, matches: int) -> void:
+	# Remember what the player saw, even if the board subsequently rewinds or they quit.
 	data.match_total = int(data.match_total) + matches
-	for k in 6:
+	for k in Board.KINDS:
 		data.matches_by_kind[k] = int(data.matches_by_kind[k]) + int(by_kind[k])
+	save_game()
+
+
+func booster_count(booster: String) -> int:
+	return int(data.boosters.get(booster, 0))
+
+
+func grant_booster(booster: String) -> void:
+	data.boosters[booster] = booster_count(booster) + 1
+
+
+func use_booster(booster: String, board: Board) -> void:
+	if data.ending == "" and booster_count(booster) > 0 and board.place_booster(booster):
+		data.boosters[booster] = booster_count(booster) - 1
+		save_game()
 
 
 func say_yes(feature: String) -> void:
@@ -203,6 +248,8 @@ func add_letter(letter: String) -> void:
 
 
 func current_world() -> int:
+	if data.ending != "":
+		return 1
 	return Levels.world_of(clampi(int(data.unlocked), 1, Levels.COUNT))
 
 

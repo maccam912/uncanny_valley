@@ -88,7 +88,7 @@ func build() -> void:
 
 
 func _process(delta: float) -> void:
-	if _done:
+	if _done or closing:
 		return
 	_t += delta
 	_bar.value = _t
@@ -113,8 +113,8 @@ func _process(delta: float) -> void:
 			Sfx.babble(5)
 	if _t >= LENGTH:
 		_done = true
-		Save.data.ads_watched = int(Save.data.get("ads_watched", 0)) + 1
-		if world >= 3:
+		if Save.data.ending == "":
+			Save.data.ads_watched = int(Save.data.get("ads_watched", 0)) + 1
 			Save.say_yes("watch_ad")
 		_close.text = "Claim +5 moves"
 		_close.add_theme_stylebox_override("normal", UI._pill("button_primary"))
@@ -122,6 +122,8 @@ func _process(delta: float) -> void:
 
 
 func finish(value) -> void:
+	if closing:
+		return
 	Sfx.music("w%d" % clampi(world, 1, 6))
 	Sfx.ambience("")
 	super.finish(value)

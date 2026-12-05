@@ -18,6 +18,7 @@ var checker := 0.0  # Missing-texture flash amount.
 var shadow_dir := Vector2.ZERO  # Wrong-shadow glitch: a light that isn't there.
 var eye_target := Vector2.INF  # Pupil follows the player's finger.
 var blink := 0.0
+var can_blink := true
 var phase := randf() * TAU
 var alive := 0.0
 var world := 1
@@ -34,15 +35,16 @@ func setup(d: Dictionary, p_cell: float, p_world := 1) -> void:
 	real = d.get("real", false)
 	cell = p_cell
 	world = p_world
+	can_blink = Save.data.ending != "out"
 	queue_redraw()
 
 
 func _process(delta: float) -> void:
 	alive += delta
 	var redraw := false
-	if special != S.NONE or state == "hint_glow" or (kind == Board.EYE and not real):
+	if special != S.NONE or state == "hint_glow" or (kind == Board.EYE and not real and can_blink):
 		redraw = true
-	if kind == Board.EYE and not real:
+	if kind == Board.EYE and not real and can_blink:
 		# Eyes blink now and then. After the Sealed ending they still do.
 		blink -= delta
 		if blink < -randf_range(3.0, 9.0):

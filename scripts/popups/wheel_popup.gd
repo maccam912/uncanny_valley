@@ -13,6 +13,7 @@ var _spin: Button
 var _spinning := false
 var _blank := 0
 var _last_tick := 0
+var prize_rng := RandomNumberGenerator.new()
 
 
 func build() -> void:
@@ -78,7 +79,7 @@ func _blank_slice(i: int) -> void:
 
 
 func _do_spin() -> void:
-	if _spinning:
+	if closing or _spinning or Save.data.wheel_last == Save.today() or Save.data.ending != "":
 		return
 	_spinning = true
 	_spin.disabled = true
@@ -87,17 +88,31 @@ func _do_spin() -> void:
 	var target: int
 	if _blank > 0:
 		target = LAST
-		Save.say_yes("wheel")
 	else:
-		target = randi() % 8
+		target = prize_rng.randi_range(0, PRIZES.size() - 1)
+	# The spin and its prize are one saved choice, even if the player closes the wheel mid-spin.
+	var prize: Array = PRIZES[target]
+	var message: String
+	match prize[0]:
+		"Life":
+			Save.refresh_lives()
+			message = "Hearts are full!" if int(Save.data.lives) == 5 else "+1 life!"
+			Save.data.lives = mini(5, int(Save.data.lives) + 1)
+		"Lantern":
+			Save.grant_booster("Lantern")
+			message = "Lantern booster!"
+		_:
+			Save.data.coins = int(Save.data.coins) + int(prize[1])
+			message = "+%d coins!" % int(prize[1])
+	Save.say_yes("wheel")
 	# Slice i is centred at -90+22.5+45i degrees; the pointer is at -90.
 	var land := -(22.5 + 45.0 * target) + randf_range(-14.0, 14.0)
 	var final := deg_to_rad(360.0 * 6 + land)
 	var tw := create_tween()
 	tw.tween_property(_disc, "rotation", final, 4.2).set_trans(Tween.TRANS_QUART).set_ease(Tween.EASE_OUT)
 	await tw.finished
+	_spinning = false
 	Sfx.play("wheel_land")
-	var p: Array = PRIZES[target]
 	var l: Label = _labels[target]
 	l.pivot_offset = l.size / 2.0
 	var bump := l.create_tween()
@@ -108,17 +123,9 @@ func _do_spin() -> void:
 			App.app.toast("It always lands here.", UI.CREAM, 1.6)
 		else:
 			App.app.toast("Lucky you!", UI.GOLD, 1.2)
-	match p[0]:
-		"Life":
-			Save.data.lives = mini(5, int(Save.data.lives) + 1)
-			App.app.toast("+1 life!", UI.PINK, 1.2)
-		"Lantern":
-			App.app.toast("Lantern booster!", UI.GOLD, 1.2)
-		_:
-			Save.data.coins = int(Save.data.coins) + int(p[1])
-			Sfx.play("coin")
-			App.app.toast("+%d coins!" % int(p[1]), UI.GOLD, 1.2)
-	Save.save_game()
+	if int(prize[1]) > 0:
+		Sfx.play("coin")
+	App.app.toast(message, UI.GOLD, 1.2)
 
 
 func _process(_delta: float) -> void:

@@ -45,7 +45,7 @@ func build() -> void:
 	var score_l := UI.label("0", 54, UI.CREAM, UI.PLUM, 14)
 	score_l.name = "Score"
 	box.add_child(score_l)
-	var best := int(Save.data.best.get(str(n), 0))
+	var best := int(Save.data.best.get(str(n), 0)) if Save.data.ending == "" else int(Save.data.postgame_best_score)
 	if best > score:
 		text("Best: " + UI.number(best), 24)
 	# The seal counter. Tiny in W1, the biggest number on screen by W5.
@@ -59,7 +59,8 @@ func build() -> void:
 	seal_label.modulate.a = 0.55 if world < 3 else 1.0
 	seal_row.add_child(seal_label)
 	box.add_child(seal_row)
-	var cont := add_button("Continue", "primary", 360)
+	seal_row.visible = Save.data.ending != "out"
+	var cont := add_button("Continue", "primary", null, 360)
 	cont.name = "Continue"
 	cont.modulate.a = 0.0
 	cont.disabled = true

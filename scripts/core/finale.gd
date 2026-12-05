@@ -151,7 +151,7 @@ func can_place(p: Vector2i) -> bool:
 
 func place(slot: int, p: Vector2i) -> Dictionary:
 	## The player's move. Returns what happened, for the view to animate.
-	var result := {"ok": false, "shattered": [], "cracked": false, "rows": [], "thing": [], "ending": "", "failed": false}
+	var result := {"ok": false, "shattered": [], "player_shattered": [], "cracked": false, "rows": [], "thing": [], "ending": "", "failed": false}
 	if slot < 0 or slot >= tray.size() or at(p) != EMPTY:
 		return result
 	if is_last_board() and p == LAST_CELL and empty_cells().size() > 1:
@@ -168,7 +168,7 @@ func place(slot: int, p: Vector2i) -> Dictionary:
 		return result
 	var m := matches_at(p)
 	if not m.is_empty():
-		_shatter(m, result)
+		result.player_shattered = _shatter(m, result)
 	_lock_rows(result)
 	if _check_final(result):
 		return result
@@ -179,7 +179,7 @@ func place(slot: int, p: Vector2i) -> Dictionary:
 	return result
 
 
-func _shatter(cells: Array, result: Dictionary) -> void:
+func _shatter(cells: Array, result: Dictionary) -> Array:
 	var gone := []
 	for c in cells:
 		if not is_locked(c):
@@ -190,6 +190,7 @@ func _shatter(cells: Array, result: Dictionary) -> void:
 	result.cracked = true
 	if cracks >= CRACKS_ALLOWED:
 		result.failed = true
+	return gone
 
 
 func _lock_rows(result: Dictionary) -> void:
@@ -258,12 +259,11 @@ func _thing_turn(result: Dictionary) -> void:
 			var t := at(a)
 			grid[a.x][a.y] = at(b)
 			grid[b.x][b.y] = t
-			result.thing.append({"type": "swap", "a": a, "b": b})
 			var cells := matches_at(a)
 			for c in matches_at(b):
 				if not cells.has(c):
 					cells.append(c)
-			_shatter(cells, result)
+			result.thing.append({"type": "swap", "a": a, "b": b, "shattered": _shatter(cells, result)})
 			return
 	for i in drops_this_turn():
 		var options := []

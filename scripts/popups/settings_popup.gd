@@ -10,6 +10,8 @@ func build() -> void:
 	title("Settings", 48)
 	var world := Save.current_world()
 	for pair in [["Music", "music"], ["Sounds", "sfx"], ["Nibs's voice", "voice"]]:
+		if pair[1] == "voice" and Save.data.ending != "":
+			continue
 		_slider(pair[0], pair[1], world >= 4)
 	_toggle("Vibration", "haptics", false)
 	_toggle("Reduce flashing", "reduce_flash", false)
