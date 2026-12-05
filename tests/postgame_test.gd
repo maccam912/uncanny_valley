@@ -10,6 +10,7 @@ func run() -> void:
 	app = load("res://main.tscn").instantiate()
 	root.add_child(app)
 	await process_frame
+	await _campaign_door()
 	for ending in ["sealed", "never", "out"]:
 		await _play_round(ending)
 	save.data = save.defaults()
@@ -33,6 +34,28 @@ func run() -> void:
 	load("res://scripts/main.gd").set("app", null)
 	root.get_node("Sfx").shutdown()
 	await _frames(3)
+
+
+func _campaign_door() -> void:
+	save.data = save.defaults()
+	for n in range(1, 24):
+		save.record_win(n, 3, 100)
+	save.mark_beat("door_appears")
+	app.go("map", {}, false)
+	await _frames(4)
+	var map = app.screen
+	var door: Rect2 = map.door_rect
+	check(door.has_area() and not map.door_open, "locked door appears at level 24")
+	for n in range(22, 26):
+		var p: Vector2 = map._node_pos(n)
+		check(p.distance_to(p.clamp(door.position, door.end)) >= map.NODE_TAP_RADIUS, "door clears the tap target for level %d" % n)
+	for n in [23, 24]:
+		_tap(map.content.position + map._node_pos(n))
+		var card = app.popup_root.get_child(0) if app.has_popup() else null
+		check(card != null and card.get("n") == n and _button(card, "Play!") != null, "tapping level %d opens its own start card" % n)
+		if card:
+			card.close()
+			await _frames(20)
 
 
 func _play_round(ending: String) -> void:

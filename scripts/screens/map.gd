@@ -4,6 +4,7 @@ extends Control
 ## door at level 23½ whose path grows off the edge of the map.
 
 const NODE_SIZE := 104.0
+const NODE_TAP_RADIUS := NODE_SIZE * 0.62
 const VILLAGERS := ["acorn_child", "frog_gardener", "moth_postman", "mushroom_baker", "owl_librarian", "snail_florist"]
 # Where along each world's road the villagers stand (fraction of road points, side).
 const VILLAGER_SPOTS := [[0.28, 1], [0.72, -1]]
@@ -104,6 +105,7 @@ func _build() -> void:
 	if ending == "":
 		for w in range(1, worlds_shown + 1):
 			_build_world_props(w)
+		_build_door()
 	for w in range(1, worlds_shown + 1):
 		if w > cw:
 			_fog(w)
@@ -111,7 +113,6 @@ func _build() -> void:
 		var first := (w - 1) * 10 + 1 if ending == "" else current - Levels.local_of(current) + 1
 		for i in 10:
 			_add_node(first + i)
-	_build_door()
 	avatar = _make_avatar()
 	content.add_child(avatar)
 	_place_avatar(current, false)
@@ -254,27 +255,25 @@ func _fog(w: int) -> void:
 func _build_door() -> void:
 	if not Director.unlocked("door", current) or worlds_shown < 3:
 		return
-	var a := _node_pos(23)
-	var b := _node_pos(24)
-	var mid := (a + b) / 2.0
-	var side := 1.0 if mid.x < content.size.x / 2.0 else -1.0
-	var pos := mid + Vector2(-side * 20.0, 0)
-	# The path grows off the edge of the map.
+	# The branch leaves the inside of the bend between 23 and 24. Later
+	# versions of the same trail continue past the door towards the map edge.
+	var junction := (_node_pos(23) + _node_pos(24)) * 0.5
 	var stage := "short" if cw <= 3 else ("growing" if cw <= 5 else "extended")
-	var path := UI.texture_rect("environments/props/path_23_half_" + stage, Vector2(488, 66))
-	path.position = Vector2(pos.x if side < 0 else pos.x - 488, pos.y - 10)
-	path.flip_h = side > 0
+	var path := UI.texture_rect("environments/props/path_23_half_" + stage, Vector2(610, 82) * content.size.x / 720.0)
+	path.position = junction - Vector2(path.size.x, path.size.y * 0.5)
+	path.flip_h = true
 	content.add_child(path)
-	door_open = Save.is_cleared(60) and ending == ""
-	var d := UI.texture_rect("environments/props/door_23_half_" + ("open" if door_open else "locked"), Vector2(150, 150))
-	d.position = pos - Vector2(75, 110)
-	d.pivot_offset = Vector2(75, 110)
+	var pos := junction - Vector2(path.size.x * 0.4, 0)
+	door_open = Save.is_cleared(Levels.COUNT)
+	var d := UI.texture_rect("environments/props/door_23_half_" + ("open" if door_open else "locked"), Vector2(112, 112))
+	d.pivot_offset = Vector2(56, 92)
+	d.position = pos - d.pivot_offset
 	content.add_child(d)
-	var l := UI.label("23½", 26, UI.CREAM, UI.WET_BLACK, 8)
-	l.size = Vector2(150, 34)
-	l.position = pos + Vector2(-75, 38)
+	var l := UI.label(Levels.label(Levels.FINALE), 26, UI.CREAM, UI.WET_BLACK, 8)
+	l.size = Vector2(d.size.x, 34)
+	l.position = d.position + Vector2(0, d.size.y - 4)
 	content.add_child(l)
-	door_rect = Rect2(pos - Vector2(75, 110), Vector2(150, 160))
+	door_rect = d.get_rect().merge(l.get_rect())
 	if door_open:
 		var tw := d.create_tween().set_loops()
 		tw.tween_property(d, "scale", Vector2(1.06, 1.06), 0.9).set_trans(Tween.TRANS_SINE)
@@ -659,7 +658,7 @@ func _tap(screen_pos: Vector2) -> void:
 		_tap_door()
 		return
 	var best = null
-	var best_d := NODE_SIZE * 0.62
+	var best_d := NODE_TAP_RADIUS
 	for e in nodes:
 		var d: float = p.distance_to(e.pos)
 		if d < best_d:

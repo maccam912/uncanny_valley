@@ -6,7 +6,7 @@ seals holding it in; the last level asks you to put them back.
 > **Content warning:** this game contains horror, disturbing imagery and psychological themes.
 > It isn't meant for children.
 
-Built with Godot 4.7 (GL Compatibility, portrait). See `Uncanny Valley Horror Design Doc.md`.
+Built with Godot 4.7 (GL Compatibility, portrait).
 
 ## Download
 
