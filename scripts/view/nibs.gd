@@ -35,6 +35,21 @@ var bubble: PanelContainer
 var bubble_label: Label
 var _bubble_tween: Tween
 var bubble_side := 1  # 1 = bubble to the right of Nibs
+var anger := 0.0  # 1 while its temper shows through; snaps back to 0
+var _anger_until := 0.0
+var _calm_style: StyleBoxFlat
+var _angry_style: StyleBoxFlat
+
+# Eye centres and radii in the 576x544 texture of each world's face. The
+# temper draws over them: black eyes, red pinpoints, a heavy brow, teeth.
+const EYES := {
+	1: [Vector3(199, 215, 62), Vector3(356, 236, 45)],
+	2: [Vector3(206, 223, 60), Vector3(355, 244, 44)],
+	3: [Vector3(203, 225, 62), Vector3(356, 247, 46)],
+	4: [Vector3(203, 218, 60), Vector3(357, 240, 46)],
+	5: [Vector3(200, 215, 62), Vector3(362, 238, 45)],
+	6: [Vector3(215, 235, 48), Vector3(344, 250, 40)],
+}
 
 
 func _ready() -> void:
@@ -49,6 +64,12 @@ func _ready() -> void:
 	sb.shadow_color = Color(0.2, 0, 0.2, 0.25)
 	sb.shadow_size = 10
 	bubble.add_theme_stylebox_override("panel", sb)
+	_calm_style = sb
+	_angry_style = sb.duplicate()
+	_angry_style.bg_color = Color("2a0008")
+	_angry_style.border_color = Color("ff2a3d")
+	_angry_style.set_corner_radius_all(6)
+	_angry_style.shadow_color = Color(0.6, 0, 0.05, 0.5)
 	bubble_label = UI.body("", 27, UI.INK)
 	bubble_label.custom_minimum_size = Vector2(330, 0)
 	bubble.add_child(bubble_label)
@@ -64,6 +85,10 @@ func set_world(w: int) -> void:
 
 func _process(delta: float) -> void:
 	t += delta
+	if anger > 0.0 and t > _anger_until:
+		# No fade. The face is just back, as if nothing happened.
+		anger = 0.0
+		self_modulate = Color.WHITE
 	if _hop >= 0.0:
 		_hop += delta
 		if _hop >= HOP_KEYS.back()[0]:
@@ -94,6 +119,10 @@ func _draw() -> void:
 		breath = 1.0 + 0.022 * sin(t * 1.4)  # W4: a breathing idle
 	var origin := Vector2((box.x - draw_size.x) / 2.0, box.y - draw_size.y + bob - hop.x)
 	var sc := Vector2(1.0 / squash, squash * breath)
+	if anger > 0.0:
+		# It leans in, too big, and can't hold still.
+		sc *= 1.0 + 0.16 * anger
+		origin += Vector2(randf_range(-5, 5), randf_range(-4, 4)) * anger
 	var pivot := Vector2(box.x / 2.0, box.y)
 	draw_set_transform(pivot + (origin - pivot) * sc, 0.0, sc)
 	var r := Rect2(Vector2.ZERO, draw_size)
@@ -151,7 +180,47 @@ func _draw() -> void:
 			var mask := Art.nibs(6, "idle")
 			var jitter := Vector2(randf_range(-1, 1), randf_range(-1, 1)) * (2.0 if fmod(t, 4.0) < 0.2 else 0.0)
 			draw_texture_rect(mask, Rect2(r.position + jitter, r.size), false)
+	if anger > 0.0:
+		_draw_temper(w, s)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+func _draw_temper(w: int, s: float) -> void:
+	var eyes: Array = EYES[w]
+	var ink := Color(0.07, 0.0, 0.03)
+	for i in eyes.size():
+		var e: Vector3 = eyes[i]
+		var c := Vector2(e.x, e.y) * s
+		var rad := e.z * s
+		draw_circle(c, rad * 1.04, ink)
+		# Red pinpoints that look straight out of the screen.
+		draw_circle(c, rad * 0.36, Color(1, 0.05, 0.08, 0.22))
+		draw_circle(c, rad * 0.2, Color(1, 0.12, 0.1, 0.7))
+		draw_circle(c, rad * 0.1, Color(1, 0.85, 0.8))
+		var side := -1.0 if i == 0 else 1.0
+		var outer := c + Vector2(side * rad * 1.1, -rad * 1.5)
+		var inner := c + Vector2(-side * rad * 0.8, -rad * 0.85)
+		draw_line(outer, inner, ink, rad * 0.34, true)
+	# A mouth full of teeth where the smile was.
+	var l: Vector3 = eyes[0]
+	var r: Vector3 = eyes[1]
+	var mc := Vector2((l.x + r.x) / 2.0 + 6.0, maxf(l.y, r.y) + 62.0) * s
+	var mw := 118.0 * s
+	var mh := 46.0 * s
+	var lip := PackedVector2Array()
+	for k in 17:
+		var a := PI * k / 16.0
+		lip.append(mc + Vector2(-cos(a) * mw / 2.0, -sin(a) * mh * 0.25))
+	for k in 17:
+		var a := PI * k / 16.0
+		lip.append(mc + Vector2(cos(a) * mw / 2.0, sin(a) * mh * 0.75))
+	draw_colored_polygon(lip, Color(0.18, 0.0, 0.03))
+	var teeth := 7
+	for k in teeth:
+		var x0 := mc.x - mw * 0.42 + mw * 0.84 * k / teeth
+		var x1 := x0 + mw * 0.84 / teeth
+		draw_colored_polygon(PackedVector2Array([Vector2(x0, mc.y - mh * 0.1), Vector2(x1, mc.y - mh * 0.1), Vector2((x0 + x1) / 2.0, mc.y + mh * 0.28)]), Color(1, 0.96, 0.88))
+		draw_colored_polygon(PackedVector2Array([Vector2(x0, mc.y + mh * 0.6), Vector2(x1, mc.y + mh * 0.6), Vector2((x0 + x1) / 2.0, mc.y + mh * 0.3)]), Color(1, 0.96, 0.88))
 
 
 func _draw_sticker(r: Rect2) -> void:
@@ -224,6 +293,8 @@ static func _hop_shape(tt: float) -> Vector2:
 func say(text: String, seconds := 3.2, voice := true) -> void:
 	if text == "" or fixed_portrait != null:
 		return
+	bubble.add_theme_stylebox_override("panel", _calm_style)
+	bubble_label.add_theme_color_override("font_color", UI.INK)
 	bubble_label.text = text
 	bubble_label.visible_ratio = 0.0
 	await get_tree().process_frame
@@ -246,6 +317,36 @@ func say(text: String, seconds := 3.2, voice := true) -> void:
 	_bubble_tween.parallel().tween_property(bubble_label, "visible_ratio", 1.0, dur)
 	_bubble_tween.tween_interval(seconds)
 	_bubble_tween.tween_property(bubble, "modulate:a", 0.0, 0.3)
+
+
+func snap(text: String, seconds := 1.3) -> void:
+	## Its temper shows for a moment: the face, the voice, a bubble in caps
+	## that appears all at once. Then it is gone without a transition.
+	if fixed_portrait != null:
+		return
+	anger = 1.0
+	_anger_until = t + seconds
+	self_modulate = Color(1.0, 0.62, 0.62)
+	_hop = -1.0
+	pose = "idle"
+	if _bubble_tween and _bubble_tween.is_valid():
+		_bubble_tween.kill()
+	bubble.add_theme_stylebox_override("panel", _angry_style)
+	bubble_label.add_theme_color_override("font_color", Color("ffe9e9"))
+	bubble_label.text = text.to_upper()
+	bubble_label.visible_ratio = 1.0
+	await get_tree().process_frame
+	bubble.reset_size()
+	if bubble_side > 0:
+		bubble.position = Vector2(size.x * 0.82, size.y * 0.02 - bubble.size.y * 0.35)
+	else:
+		bubble.position = Vector2(-bubble.size.x + size.x * 0.18, size.y * 0.02 - bubble.size.y * 0.35)
+	bubble.modulate.a = 1.0
+	bubble.scale = Vector2(1.12, 1.12)
+	_bubble_tween = create_tween()
+	_bubble_tween.tween_property(bubble, "scale", Vector2.ONE, 0.08)
+	_bubble_tween.tween_interval(maxf(0.1, seconds - 0.08))
+	_bubble_tween.tween_callback(func() -> void: bubble.modulate.a = 0.0)
 
 
 func hush() -> void:

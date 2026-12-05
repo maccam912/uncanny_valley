@@ -38,6 +38,8 @@ var _lucky_watch := 0
 var _since_start := 0.0
 var _attempt := 0
 var _away_since := -1.0
+var _temper_shown := false
+var _praise_voiced := false
 
 
 func _ready() -> void:
@@ -442,8 +444,10 @@ func _on_step(step: Dictionary) -> void:
 		if step.combo >= 2:
 			var word := Director.praise(n, step.combo)
 			board_view.callout(word, UI.PINK if world < 4 else Color("ff4d6d"))
-			if round_number == 0 and Director.PRAISE_VOICE.has(word):
-				Sfx.voice(Director.PRAISE_VOICE[word])
+			if round_number == 0 and step.combo >= 3 and not _praise_voiced and Director.PRAISE_VOICE.has(word):
+				# Said once a level, on a big combo, so it stays a treat.
+				_praise_voiced = true
+				_praise_voice(word)
 			nibs.set_pose("cheer", 1.2)
 		if step.combo >= 4 and Director.unlocked("heartbeat", n):
 			Sfx.heartbeat_buzz()
@@ -460,6 +464,47 @@ func _on_step(step: Dictionary) -> void:
 				Sfx.voice("lucky")
 				nibs.say("Lucky lucky!" if world < 3 else "Lucky.", 1.6)
 	_refresh_hud()
+
+
+func _praise_voice(word: String) -> void:
+	var clip: String = Director.PRAISE_VOICE[word]
+	if not Director.unlocked("voice_slip", n) or randf() > 0.4:
+		Sfx.voice(clip)
+		return
+	# The voice slips: too slow and too low, the wrong word, or a stutter.
+	match randi() % 3:
+		0:
+			Sfx.voice(clip, 0.58)
+		1:
+			Sfx.voice(["again", "closer", "open"][mini(world - 2, 2)] if world < 5 else "thank_you", 0.82)
+		_:
+			for i in 3:
+				Sfx.voice(clip, 1.0 - 0.06 * i)
+				await get_tree().create_timer(0.11, false).timeout
+			Sfx.voice(clip, 0.86)
+
+
+func _temper(kind: String) -> void:
+	## Nibs loses its temper for a second, then covers for it.
+	if not Director.unlocked("temper", n) or round_number > 0 or nibs.anger > 0.0:
+		return
+	_temper_shown = true
+	nibs.snap(Director.line(world, "temper_" + kind), 1.25)
+	Sfx.stop_voice()
+	Sfx.play("babble%d" % randi_range(1, 3), 0.42, 6.0, "Voice")
+	Sfx.play("thud", 0.55, 0.0)
+	Sfx.music_pitch(0.5)
+	Sfx.vibrate(260, 1.0)
+	board_view.shake(12.0)
+	App.app.glitch("tear", 0.3, 0.7)
+	await get_tree().create_timer(1.3, false).timeout
+	Sfx.music_pitch(1.0)
+	var cover := Director.line(world, "temper_cover")
+	if cover != "":
+		nibs.say(cover, 2.6)
+		if world <= 3:
+			nibs.set_pose("cheer", 1.0)
+			Sfx.play("giggle", 1.1, -6.0)
 
 
 func _after_move(result: Dictionary) -> void:
@@ -549,7 +594,10 @@ func on_resume() -> void:
 	_away_since = -1.0
 	Save.data.left_mid_level = false
 	if away >= 20.0 and world >= 2 and not _over and _playing:
-		nibs.say("Where did you go? I waited." if world < 4 else Director.fill("You left, {name}. I counted."), 3.0)
+		if Director.unlocked("temper", n):
+			_temper("away")
+		else:
+			nibs.say("Where did you go? I waited." if world < 4 else Director.fill("You left, {name}. I counted."), 3.0)
 
 
 func on_back() -> void:
@@ -573,6 +621,9 @@ func _process(delta: float) -> void:
 	if idle > 5.5 and not _hinted and not board_view.busy:
 		_hinted = true
 		_hint()
+	var patience := 22.0 if world <= 2 else (18.0 if world <= 4 else 14.0)
+	if idle > patience and not _temper_shown and not board_view.busy and Director.unlocked("temper", n):
+		_temper("idle")
 
 
 func _hint() -> void:
@@ -679,8 +730,14 @@ func _fail() -> void:
 	_playing = false
 	board_view.input_enabled = false
 	Sfx.play("fail", 1.0, -2.0)
-	nibs.set_pose("sulk", 3.0)
-	nibs.say(Director.line(world, "lose"), 2.6)
+	if Director.unlocked("temper", n) and round_number == 0 and (not Save.beat_seen("temper_fail") or randf() < 0.35):
+		# The first loss after the costume starts slipping always gets this.
+		Save.mark_beat("temper_fail")
+		await _temper("fail")
+		await get_tree().create_timer(1.0, false).timeout
+	else:
+		nibs.set_pose("sulk", 3.0)
+		nibs.say(Director.line(world, "lose"), 2.6)
 	if world == 4:
 		nibs.sweating = 1.0
 	var p := FailPopup.new()

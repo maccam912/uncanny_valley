@@ -6,7 +6,7 @@ extends Node
 # id: first global level it can appear on.
 const FIRST := {
 	"phantom_hint": 3, "charm_letters": 5, "lucky_streak": 7,
-	"praise_turn": 11, "villagers": 11, "loading_tips": 11, "event_timer": 11,
+	"praise_turn": 11, "villagers": 11, "temper": 12, "voice_slip": 12, "loading_tips": 11, "event_timer": 11,
 	"missing_texture": 12, "stuck_tile": 15, "teeth_confetti": 20, "stars_blink": 20,
 	"pitch_drift": 21, "self_cascade": 22, "lowres": 23, "missing_bar": 24, "door": 24,
 	"heartbeat": 25, "rate_us": 25, "undo": 26, "dead_silence": 27, "wrong_shadows": 29,
@@ -84,6 +84,10 @@ const LINES := {
 		"stuck": ["Not that one!"],
 		"hint": ["This one, friend."],
 		"idle": ["I'm still here.", "You stopped."],
+		"temper_idle": ["PLAY.", "DON'T IGNORE ME.", "I SAID PLAY."],
+		"temper_away": ["WHERE WERE YOU."],
+		"temper_fail": ["YOU'RE NOT EVEN TRYING.", "PATHETIC."],
+		"temper_cover": ["Hehe! Tummy rumble!", "Oops! Wrong voice! Nib nib!", "Sorry! Sleepy grumps!", "Ha! Did I scare you? Silly!"],
 	},
 	3: {
 		"start": ["We're doing so well together.", "Let's break a few more. Tiles! I mean tiles.", "We make a good team.", "Ready when we are."],
@@ -94,6 +98,10 @@ const LINES := {
 		"stuck": ["Not that one. Not yet."],
 		"hint": ["Over here. No, over here."],
 		"idle": ["Don't stop now.", "We're so close."],
+		"temper_idle": ["PLAY THE GAME.", "WE HAD A DEAL.", "DON'T YOU DARE STOP."],
+		"temper_away": ["YOU DON'T LEAVE ME."],
+		"temper_fail": ["USELESS.", "AGAIN. NOW."],
+		"temper_cover": ["Silly game! That wasn't me.", "Buggy little thing, isn't it?", "That didn't happen. Ready?"],
 	},
 	4: {
 		"start": ["{name}. One more level?", "Play at night, {name}. It's quieter.", "You came back, {name}.", "I like it when you're here, {name}."],
@@ -104,6 +112,10 @@ const LINES := {
 		"stuck": ["I can't move that one."],
 		"hint": ["There. Do it there."],
 		"idle": ["{name}?", "I can hear you breathing, {name}."],
+		"temper_idle": ["{NAME}. PLAY.", "I CAN SEE YOU NOT PLAYING.", "DON'T MAKE ME WAIT, {NAME}."],
+		"temper_away": ["WHERE. WERE. YOU."],
+		"temper_fail": ["AGAIN. NOW.", "YOU'RE WASTING IT."],
+		"temper_cover": ["Sorry. Sorry. I get lonely, {name}.", "I didn't mean that, {name}.", "Forget that. Please."],
 	},
 	5: {
 		"start": ["You're the only one who ever got this far.", "I can give you anything. Lives. Coins. Hours.", "It's cold under here, {name}.", "Just a few more. Then I'll be good."],
@@ -113,6 +125,10 @@ const LINES := {
 		"stuck": ["Those are seals. I can't break them alone."],
 		"hint": ["Here. Where your thumb is."],
 		"idle": ["I know you're there.", "Your battery won't last forever, {name}."],
+		"temper_idle": ["YOU DON'T GET TO STOP.", "I WAS SO CLOSE."],
+		"temper_away": ["NEVER DO THAT AGAIN."],
+		"temper_fail": ["NO. NO. NO."],
+		"temper_cover": ["...please.", "Please, {name}."],
 	},
 	6: {
 		"start": ["Match.", "Open it.", "Continue.", "You can't stop."],
@@ -122,6 +138,10 @@ const LINES := {
 		"stuck": ["Break it."],
 		"hint": ["There."],
 		"idle": ["Continue."],
+		"temper_idle": ["CONTINUE."],
+		"temper_away": ["CONTINUE."],
+		"temper_fail": ["AGAIN."],
+		"temper_cover": [""],
 	},
 }
 
@@ -315,7 +335,7 @@ func fill(s: String) -> String:
 	var name: String = Save.data.get("name", "")
 	if name == "":
 		name = "friend"
-	return s.replace("{name}", name).replace("{best}", UI.number(int(Save.data.get("best_score", 0))))
+	return s.replace("{name}", name).replace("{NAME}", name.to_upper()).replace("{best}", UI.number(int(Save.data.get("best_score", 0))))
 
 
 func tip(world: int) -> String:

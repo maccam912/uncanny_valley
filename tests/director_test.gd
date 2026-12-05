@@ -89,6 +89,8 @@ func _rapid_swaps() -> void:
 	root.add_child(app)
 	for n in [3, 23]:
 		await _play_until_cue(app, n)
+	for n in [11, 12]:
+		await _idle_temper(app, n)
 	app.queue_free()
 	await process_frame
 
@@ -118,3 +120,32 @@ func _play_until_cue(app, n: int) -> void:
 					event.position = point
 					root.push_input(event, true)
 	check(level.session.moves_made > 0 and saw_slip, "level %d cue reaches a player making consecutive swaps" % n)
+
+
+func _idle_temper(app, n: int) -> void:
+	# From W2-2 Nibs loses its temper if the player sits idle, then covers for
+	# it and is back to normal. Before that it only asks if you're there.
+	app.go("level", {"n": n}, false)
+	await process_frame
+	var level = app.screen
+	for frame in 900:
+		if level._playing and not level.board_view.busy:
+			break
+		await process_frame
+	level.idle = 60.0
+	var snapped := false
+	for frame in 30:
+		await process_frame
+		snapped = snapped or level.nibs.anger > 0.0
+	check(snapped == (n >= 12), "level %d idle temper shows: %s" % [n, snapped])
+	if not snapped:
+		return
+	check(level.nibs.bubble_label.text == level.nibs.bubble_label.text.to_upper(), "temper speaks in capitals")
+	for frame in 150:
+		await process_frame
+	check(level.nibs.anger == 0.0 and level.nibs.self_modulate == Color.WHITE, "the face snaps back")
+	check(level._temper_shown and level.nibs.bubble_label.text != level.nibs.bubble_label.text.to_upper(), "a cover line follows")
+	level.idle = 60.0
+	for frame in 30:
+		await process_frame
+		check(level.nibs.anger == 0.0, "one idle temper per level")
