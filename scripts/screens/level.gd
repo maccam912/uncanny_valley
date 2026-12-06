@@ -3,6 +3,10 @@ extends Control
 
 const S := Board.Special
 const GOAL_LABELS := {"wax": "Wax", "runes": "Runes", "craft": "Make", "fire": "Fire", "cascade": "Cascades"}
+const Habits := preload("res://scripts/core/awareness_habits.gd")
+
+var awareness := preload("res://scripts/view/awareness.gd").new()
+var _habits := Habits.new()
 
 var n := 1
 var round_number := 0   # Positive for the boards played after an ending.
@@ -74,6 +78,7 @@ func _ready() -> void:
 	Director.begin_level(n)
 	Sfx.world_pitch = Director.chime_pitch(n)
 	_build()
+	add_child(awareness)
 	_start.call_deferred()
 
 
@@ -424,9 +429,11 @@ func _set_music() -> void:
 		App.app.set_persistent_tint(0.0)
 
 
-func _on_touch() -> void:
+func _on_touch(cell_pos: Vector2i) -> void:
 	idle = 0.0
 	_cancel_takeover()
+	if awareness.listening:
+		_habits.note_press(cell_pos, Time.get_ticks_msec())
 	if _hinted:
 		_hinted = false
 	if world >= 5 and randf() < 0.08 and _playing:
@@ -441,7 +448,19 @@ func _on_swap(a: Vector2i, b: Vector2i) -> void:
 		return
 	_cancel_takeover()
 	idle = 0.0
+	var observer := _habits
+	var tile := session.board.tile_at(a) if awareness.listening else null
+	var source := tile.to_dict(a) if tile != null else {}
 	var result := session.try_swap(a, b, _plan.undo)
+	var egg := ""
+	if not source.is_empty():
+		egg = observer.record(a, b, source, result, Vector2i(board_view.cols, board_view.rows), Time.get_ticks_msec())
+	await _show_player_swap(a, b, result)
+	if egg != "" and observer == _habits and awareness_ready():
+		awareness.offer(egg)
+
+
+func _show_player_swap(a: Vector2i, b: Vector2i, result: Dictionary) -> void:
 	if not result.ok:
 		if result.reason in ["no_match", "stuck"]:
 			_invalid_swaps += 1
@@ -584,6 +603,7 @@ func _after_move(destination: Vector2i) -> void:
 		if is_queued_for_deletion():
 			return
 	elif _plan.undo and session.state == "playing" and _undo_roll():
+		_habits = Habits.new()
 		await get_tree().create_timer(0.25, false).timeout
 		session.undo_last()
 		App.app.glitch("tear", 0.18, 0.6)
@@ -603,6 +623,7 @@ func _after_move(destination: Vector2i) -> void:
 func _settle() -> void:
 	var sh := session.ensure_moves()
 	if not sh.is_empty():
+		_habits = Habits.new()
 		App.app.toast("No moves! Shuffling...", UI.CREAM, 1.0)
 		await board_view.play_shuffle(sh)
 	if session.moves_left < 0 and Director.unlocked("negative_moves", n) and not Save.beat_seen("negative"):
@@ -630,6 +651,7 @@ func _undo_roll() -> bool:
 
 func _self_cascade() -> void:
 	## The early glitch recolours a tile after a player swap.
+	_habits = Habits.new()
 	_self_cascade_running = true
 	# One slip at W3-2. Later worlds can steal several waves.
 	var remaining := 1 if n == Director.FIRST.self_cascade else (world - 1)
@@ -652,6 +674,7 @@ func _self_cascade() -> void:
 
 
 func on_background() -> void:
+	_reset_awareness()
 	_cancel_takeover()
 	idle = 0.0
 	if _takeover_animating and not get_tree().paused:
@@ -688,6 +711,21 @@ func on_back() -> void:
 
 
 # ------------------------------------------------------------ idle & ambient
+
+func awareness_interactive() -> bool:
+	return (_playing and not _over and round_number == 0 and _away_since < 0.0
+		and board_view.input_enabled and not board_view.busy and not _self_cascade_running
+		and not _takeover_animating and _takeover_move.is_empty() and not _takeover_followup)
+
+
+func awareness_ready() -> bool:
+	return awareness_interactive() and not nibs.is_speaking()
+
+
+func _reset_awareness() -> void:
+	_habits = Habits.new()
+	awareness.reset_observations()
+
 
 func _process(delta: float) -> void:
 	if _away_since >= 0.0 or _over or App.app.has_popup() or App.app.screen_beat_active() or not (_playing or session.moves_made > 0):
@@ -727,6 +765,7 @@ func _offer_takeover() -> void:
 	_takeover_followup = false
 	if _takeover_move.is_empty():
 		return
+	_habits.clear_hint()
 	_invalid_swaps = 0
 	# Leave input enabled throughout the warning. A press cancels it, and a
 	# drag can go straight into the player's own move on the same tiles.
@@ -755,6 +794,7 @@ func _play_takeover_move() -> void:
 		board_view.clear_hint()
 		idle = 0.0
 		return
+	_habits = Habits.new()
 	_takeover_played = true
 	_takeover_animating = true
 	_takeover_followup = world == 6 and _refusals + 1 < 3
@@ -781,6 +821,7 @@ func _hint() -> void:
 		elif n > 3 and Director.roll("phantom_hint", n):
 			phantom = true
 	if phantom:
+		_habits.clear_hint()
 		_phantom_count += 1
 		var stage := 1
 		if world == 4:
@@ -796,8 +837,10 @@ func _hint() -> void:
 	if moves.is_empty():
 		return
 	var m: Dictionary = moves[randi() % mini(3, moves.size())]
+	if awareness.listening:
+		_habits.note_hint(m.a, m.b)
 	board_view.show_hint(m.a, m.b)
-	if randf() < 0.4:
+	if randf() < 0.4 and not awareness.speaking():
 		nibs.say(Director.line(world, "hint"), 1.6)
 
 
@@ -816,7 +859,7 @@ func _ambient() -> void:
 		Sfx.skip_bar(world >= 4)
 	elif Director.roll("dead_silence", n):
 		Sfx.dead_silence(4.0)
-	if round_number == 0 and _playing and idle > 14.0 and randf() < 0.08:
+	if round_number == 0 and _playing and idle > 14.0 and randf() < 0.08 and not awareness.speaking():
 		if world == 5 and not Save.beat_seen("clock_slip"):
 			Save.mark_beat("clock_slip")
 			var clock := Time.get_time_dict_from_system()
@@ -936,6 +979,7 @@ func _fail() -> void:
 func _pause() -> void:
 	if _over or App.app.has_popup():
 		return
+	_reset_awareness()
 	_cancel_takeover()
 	idle = 0.0
 	var p := PausePopup.new()

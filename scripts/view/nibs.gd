@@ -34,6 +34,7 @@ var fixed_portrait: Texture2D
 var bubble: PanelContainer
 var bubble_label: Label
 var _bubble_tween: Tween
+var _laying_out_bubble := false
 var bubble_side := 1  # 1 = bubble to the right of Nibs
 var anger := 0.0  # 1 while its temper shows through; snaps back to 0
 var _anger_until := 0.0
@@ -305,6 +306,10 @@ static func _hop_shape(tt: float) -> Vector2:
 	return Vector2(0.0, 1.0)
 
 
+func is_speaking() -> bool:
+	return _laying_out_bubble or (bubble != null and bubble.modulate.a > 0.0)
+
+
 func say(text: String, seconds := 3.2, voice := true) -> void:
 	if text == "" or fixed_portrait != null:
 		return
@@ -312,7 +317,9 @@ func say(text: String, seconds := 3.2, voice := true) -> void:
 	bubble_label.add_theme_color_override("font_color", UI.INK)
 	bubble_label.text = text
 	bubble_label.visible_ratio = 0.0
+	_laying_out_bubble = true
 	await get_tree().process_frame
+	_laying_out_bubble = false
 	bubble.reset_size()
 	if bubble_side > 0:
 		bubble.position = Vector2(size.x * 0.82, size.y * 0.02 - bubble.size.y * 0.35)
@@ -356,7 +363,9 @@ func snap(text: String, seconds := 1.3) -> void:
 	bubble_label.add_theme_color_override("font_color", Color("ffe9e9"))
 	bubble_label.text = text.to_upper()
 	bubble_label.visible_ratio = 1.0
+	_laying_out_bubble = true
 	await get_tree().process_frame
+	_laying_out_bubble = false
 	bubble.reset_size()
 	if bubble_side > 0:
 		bubble.position = Vector2(size.x * 0.82, size.y * 0.02 - bubble.size.y * 0.35)

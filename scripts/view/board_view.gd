@@ -4,7 +4,7 @@ extends Control
 ## board, hints and every glitch that happens on the board itself.
 
 signal swap_requested(a: Vector2i, b: Vector2i)
-signal touched
+signal touched(cell_pos: Vector2i)
 signal step_played(step: Dictionary)
 signal tile_landed
 
@@ -181,9 +181,9 @@ func view_at(p: Vector2i) -> TileView:
 func _gui_input(e: InputEvent) -> void:
 	if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
 		if e.pressed:
-			touched.emit()
-			finger = get_global_mouse_position()
 			var p := cell_at(_unflip(e.position))
+			touched.emit(p)
+			finger = get_global_mouse_position()
 			if not input_enabled or busy or p.x < 0:
 				pressing = false
 				return

@@ -166,6 +166,11 @@ func has_popup() -> bool:
 	return false
 
 
+func is_foreground_screen(owner_screen: Control) -> bool:
+	return (screen == owner_screen and not _busy and not _suspended and not _unfocused
+		and not get_tree().paused and not has_popup() and not screen_beat_active())
+
+
 func toast(text: String, color := UI.CREAM, hold := 1.6, y := 0.22) -> void:
 	var l := UI.label(text, 40, color, UI.PLUM, 12)
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART

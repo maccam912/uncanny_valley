@@ -78,6 +78,7 @@ func defaults() -> Dictionary:
 		"crash_done": false,
 		"sessions": 0,
 		"play_seconds": 0.0,
+		"awareness_next_at": 0.0,  # Earliest play_seconds at which Nibs can notice another habit.
 		"last_played": 0,
 		"best_score": 0,
 		"finale_board": 0,
