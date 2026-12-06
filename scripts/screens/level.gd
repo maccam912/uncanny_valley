@@ -42,7 +42,7 @@ var _booster_used := false
 var _letters_this_level: Array = []
 var _self_cascade_running := false
 var _cover_pending := false
-var _lucky_watch := 0
+var _lucky_announced := false
 var _since_start := 0.0
 var _attempt := 0
 var _away_since := -1.0
@@ -91,7 +91,7 @@ func _make_plan() -> Dictionary:
 		"ninth_column": Levels.ninth_column_rows(n) > 0 and Director.unlocked("ninth_column", n),
 		"charm": Levels.charm_letter_for(n) if Director.unlocked("charm_letters", n) else "",
 		"phantom": Director.unlocked("phantom_hint", n) and (n == 3 or not clean),
-		"lucky": Director.unlocked("lucky_streak", n) and (n == 7 or (not clean and randf() < 0.35)),
+		"lucky": Director.lucky_drops(n),
 		"hand": Director.unlocked("hand", n),
 		"hand_wild": 0.0 if n < 45 else (0.25 if w == 5 else 0.5),
 		"negative": can_overdraw and (n == 34 or w >= 6 or randf() < 0.5),
@@ -115,8 +115,7 @@ func _apply_plan() -> void:
 		var have: String = Save.data.letters
 		if have.length() < Levels.CHARM_WORD.length():
 			b.pending_letters.append(Levels.CHARM_WORD[have.length()])
-	if _plan.lucky:
-		b.lucky_queue = 0  # armed after the first move so the streak is visible
+	b.lucky_queue = _plan.lucky
 	session.allow_negative = _plan.negative
 	session.cannot_fail = _plan.cannot_fail
 	if _plan.upward:
@@ -139,14 +138,12 @@ func _build() -> void:
 
 	board_view = BoardView.new()
 	add_child(board_view)
-	var vw := get_viewport_rect().size
-	var cols := 9 if _plan.ninth_column else 8
-	var cell := minf(80.0, (vw.x - 24.0) / (cols + 1.1))
-	board_view.setup(session.board, world, n, cell)
+	board_view.setup(session.board, world, n, 80.0)
 	board_view.track_eyes = _plan.track_eyes
 	board_view.swap_requested.connect(_on_swap)
 	board_view.touched.connect(_on_touch)
 	board_view.step_played.connect(_on_step)
+	board_view.eye_refill_landed.connect(_on_eye_refill_landed)
 	board_view.tile_landed.connect(func(): Sfx.play("land", randf_range(0.9, 1.2), -16.0))
 
 	hud = Control.new()
@@ -161,8 +158,9 @@ func _build() -> void:
 	if world == 4:
 		nibs.process_mode = Node.PROCESS_MODE_ALWAYS
 	nibs.set_world(world)
-	nibs.size = Vector2(250, 236)
+	nibs.center_bubble_beside_face = true
 	add_child(nibs)
+	move_child(nibs, board_view.get_index())  # Keep its stage shadow behind the pieces.
 	if world == 5:
 		nibs.rip_stage = clampi((def.local + 2) / 3, 1, 3)
 
@@ -259,20 +257,28 @@ func _build_hud() -> void:
 
 
 func _layout() -> void:
-	var vw := get_viewport_rect().size
-	var bsize := board_view.size
 	var safe := UI.safe_rect(get_viewport())
-	var top := safe.position.y + 222.0
-	var y := top + clampf((safe.end.y - 250.0 - top - bsize.y) * 0.5, 0.0, 96.0)
-	hud.position = Vector2((safe.get_center().x - 360.0), safe.position.y + 8.0)
+	hud.size = Vector2(720, 200)
+	hud.scale = Vector2.ONE * minf(1.0, safe.size.x / hud.size.x)
+	hud.position = Vector2(safe.get_center().x - hud.size.x * hud.scale.x / 2.0, safe.position.y + 8.0)
 	pause_button.position = Vector2(safe.end.x - 100.0, hud.position.y + 18.0)
-	var x := (vw.x - 8 * board_view.cell) / 2.0
-	if _plan.ninth_column:
-		x = (vw.x - board_view.cols * board_view.cell) / 2.0 - board_view.cell * 0.15
-	board_view.position = Vector2(x, y)
-	board_view.pivot_offset = board_view.size / 2.0
-	nibs.position = Vector2(safe.position.x + 6, minf(safe.end.y - nibs.size.y - 8, y + bsize.y + 100))
-	hud.size = Vector2(vw.x, 220)
+
+	# Fit the actual rim and the exposed ninth column. Scale the whole view so
+	# resizing mid-cascade preserves every tile's position and animation.
+	var footprint := board_view.frame_rect().merge(Rect2(Vector2.ZERO, board_view.size))
+	var top := hud.position.y + hud.size.y * hud.scale.y + 14.0
+	var room := safe.end.y - top - 12.0
+	var gap := 36.0  # Nibs can hop this high.
+	var board_scale := minf((safe.size.x - 20.0) / footprint.size.x, (room - gap - 150.0) / footprint.size.y)
+	var drawn := footprint.size * board_scale
+	var face_height := clampf(room - drawn.y - gap, 150.0, 236.0)
+	var spare := maxf(0.0, room - drawn.y - gap - face_height)
+	var board_origin := Vector2(safe.get_center().x - drawn.x / 2.0, top + spare / 2.0)
+	board_view.pivot_offset = Vector2.ZERO
+	board_view.scale = Vector2.ONE * board_scale
+	board_view.position = board_origin - footprint.position * board_scale
+	nibs.size = Vector2(face_height * 576.0 / 544.0, face_height)
+	nibs.position = Vector2(safe.position.x + 10.0, board_origin.y + drawn.y + gap)
 
 
 func _refresh_hud(instant := false) -> void:
@@ -476,9 +482,6 @@ func _show_player_swap(a: Vector2i, b: Vector2i, result: Dictionary) -> void:
 	board_view.input_enabled = false
 	shown_moves = session.moves_left
 	_refresh_hud()
-	if _plan.lucky and session.moves_made == 1 and session.board.lucky_queue == 0:
-		session.board.lucky_queue = 5
-		_lucky_watch = 5
 	await board_view.play_swap(a, b, result)
 	# A quick player can finish level three without ever waiting for an idle hint.
 	if n == 3 and _plan.phantom and _phantom_count == 0 and (session.moves_made >= 2 or session.state != "playing"):
@@ -515,14 +518,19 @@ func _on_step(step: Dictionary) -> void:
 		Save.add_letter(l)
 		App.app.toast("Charm found: %s!" % l, UI.GOLD, 1.6, 0.18)
 		Sfx.play("claim", 1.1, -4.0)
-	for s in step.spawns:
-		if _lucky_watch > 0 and s.kind == Board.EYE:
-			_lucky_watch -= 1
-			if _lucky_watch == 0:
-				board_view.callout("Lucky!", UI.GOLD)
-				Sfx.voice("lucky")
-				nibs.say("Lucky lucky!" if world < 3 else "Lucky.", 1.6)
 	_refresh_hud()
+
+
+func _on_eye_refill_landed() -> void:
+	if _lucky_announced:
+		return
+	_lucky_announced = true
+	if not Save.beat_seen("eye_refill"):
+		Save.mark_beat("eye_refill")
+	board_view.callout("Lucky!", UI.GOLD, 0.64)
+	if world < 6:
+		Sfx.voice("lucky")
+	nibs.say("All eyes! What are the odds?" if world < 3 else "They blink together.", 2.2)
 
 
 func _praise_voice(word: String) -> void:
@@ -617,10 +625,10 @@ func _after_move(destination: Vector2i) -> void:
 		# Let the slip pass without comment. Nibs covers on the next ordinary move.
 		_cover_pending = false
 		nibs.say(Director.line(world, "cover"), 2.2)
-	await _settle()
+	await _settle(destination)
 
 
-func _settle() -> void:
+func _settle(last_cell := Vector2i.ZERO) -> void:
 	var sh := session.ensure_moves()
 	if not sh.is_empty():
 		_habits = Habits.new()
@@ -630,10 +638,10 @@ func _settle() -> void:
 		Save.mark_beat("negative")
 		nibs.say("Keep going." if world < 6 else "Continue.", 2.0)
 	if session.state == "won":
-		if Levels.local_of(n) == 10 and Director.unlocked("dead_silence", n) and not Save.is_cleared(n):
+		if Levels.local_of(n) == 10 and n < Levels.COUNT and Director.unlocked("dead_silence", n) and not Save.is_cleared(n):
 			_over = true
 			await Sfx.dead_silence(1.6)
-		await _win()
+		await _win(last_cell)
 	elif session.state == "failed":
 		await _fail()
 	else:
@@ -853,8 +861,7 @@ func _ambient() -> void:
 		Sfx.play("lowres", 1.0, -6.0)
 		App.app.glitch("lowres", 0.4 + 0.15 * (world - 3), clampf(0.4 + 0.15 * (world - 3), 0.3, 1.0))
 	elif Director.roll("wrong_shadows", n):
-		var stage := 1 if world <= 4 else (2 if world == 5 else 3)
-		board_view.wrong_shadows(3.0, stage)
+		board_view.wrong_shadows(3.0)
 	elif Director.roll("missing_bar", n):
 		Sfx.skip_bar(world >= 4)
 	elif Director.roll("dead_silence", n):
@@ -870,11 +877,15 @@ func _ambient() -> void:
 
 # ------------------------------------------------------------ endings of a level
 
-func _win() -> void:
+func _win(last_cell: Vector2i) -> void:
 	_over = true
 	_playing = false
 	board_view.input_enabled = false
 	board_view.clear_hint()
+	if _plan.beat == "last_seal" and Save.seals_left() == 1 and not Save.is_cleared(n):
+		Save.record_win(n, session.stars(), session.score)
+		await _break_last_seal(last_cell)
+		return
 	# Hex Rush spends the remaining moves after the goals have been met.
 	var remaining := session.moves_left
 	await get_tree().create_timer(0.3, false).timeout
@@ -924,6 +935,63 @@ func _win() -> void:
 	results.setup(self, n, world, stars, session.score, before_seals, Save.seals_left(), _plan.beat if first_clear else "")
 	App.app.open_popup(results)
 	results.closed.connect(func(_r): _leave_to_map(true))
+
+
+func _break_last_seal(last_cell: Vector2i) -> void:
+	# Leave the winning swap on screen. The seal opens where the player
+	# touched the glass; the creature steps over the same rim and HUD.
+	App.app.set_persistent_tint(0.0)
+	Sfx.music("", 0.35)
+	Sfx.ambience("")
+	Sfx.stop_voice()
+	pause_button.hide()
+	nibs.hush()
+	nibs.hide()
+	seal_label.text = "Seals 0"
+	var at := board_view.center(last_cell)
+	var well := board_view.get_global_transform_with_canvas() * at
+	var cell_size := board_view.cell * board_view.scale.x
+	var seal := UI.texture_rect("board/seals/intact", Vector2.ONE * cell_size * 1.6)
+	seal.pivot_offset = seal.size / 2.0
+	seal.position = well - seal.pivot_offset
+	add_child(seal)
+	var draw_back := create_tween().set_parallel(true)
+	draw_back.tween_property(board_view.tile_layer, "modulate", Color(0.52, 0.38, 0.48), 0.48)
+	for tile: TileView in board_view.views.values():
+		var offset := tile.position - at
+		var distance := offset.length() / board_view.cell
+		if distance < 2.3:
+			var weight := 1.0 - distance / 2.3
+			draw_back.tween_property(tile, "position", tile.position + offset.normalized() * board_view.cell * weight, 0.48)
+			draw_back.tween_property(tile, "rotation", signf(offset.x) * weight * 0.42, 0.48)
+			draw_back.tween_property(tile, "modulate:a", 1.0 - weight, 0.48)
+	draw_back.tween_property(seal, "scale", Vector2.ONE * 1.35, 0.48)
+	await draw_back.finished
+	seal.texture = Art.tex("board/seals/cracked")
+	Sfx.play("seal_crack")
+	Sfx.vibrate(160)
+	await get_tree().create_timer(0.35, false).timeout
+	seal.texture = Art.tex("board/seals/broken")
+	Sfx.play("creak", 0.72)
+	var figure := UI.texture_rect("characters/finale/nibs_steps_out", Vector2.ONE * 370.0)
+	figure.pivot_offset = figure.size * 0.5
+	figure.position = well - figure.pivot_offset
+	figure.scale = Vector2.ONE * 0.08
+	add_child(figure)
+	var safe := UI.safe_rect(get_viewport())
+	var rim := board_view.get_global_transform_with_canvas() * board_view.frame_rect()
+	var ledge := Vector2(safe.get_center().x, rim.position.y + cell_size * 1.4)
+	var step := create_tween().set_parallel(true).set_trans(Tween.TRANS_SINE)
+	step.tween_property(figure, "position", ledge - figure.pivot_offset, 1.15)
+	step.tween_property(figure, "scale", Vector2.ONE, 1.15)
+	await step.finished
+	Sfx.play("thud", 0.7)
+	Sfx.voice("thank_you")
+	var cross := create_tween().set_parallel(true).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	cross.tween_property(figure, "scale", Vector2.ONE * 2.0, 0.85)
+	cross.tween_property(figure, "position:y", safe.position.y - figure.size.y * 0.65, 0.85)
+	await cross.finished
+	App.app.go("ending")
 
 
 func _exit_tree() -> void:

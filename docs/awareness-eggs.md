@@ -49,4 +49,4 @@ These work with a mouse or one finger. A faint print or trail briefly replays th
 | Wish minute | Touch the screen during the minute beginning at 11:11 a.m. local time. |
 | Calendar teeth | Touch the screen on Friday the 13th, by the local calendar. |
 
-The five phone movements start in World 4 on devices with gravity sensing. “Skip phone flip” disables all five. The three local-clock reactions start in World 5.
+The five phone movements start in World 4 on devices with gravity sensing. “Ignore phone tilt” disables all five. The three local-clock reactions start in World 5.

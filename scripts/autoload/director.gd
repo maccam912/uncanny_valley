@@ -34,7 +34,7 @@ const BEATS := {
 	43: "the_hand",
 	47: "screen_seam",
 	50: "true_name",
-	60: "door_opens",
+	60: "last_seal",
 }
 
 # One ambient cue is offered at a time. Swaps and idle hints can claim theirs
@@ -407,6 +407,18 @@ func eye_bias(n: int) -> float:
 	if not unlocked("lucky_streak", n):
 		return 0.0
 	return [0.0, 0.1, 0.25, 0.5, 0.9, 1.6, 4.5][clampi(w, 0, 6)]
+
+
+func lucky_drops(n: int) -> int:
+	if not unlocked("lucky_streak", n):
+		return 0
+	var w := Levels.world_of(n)
+	# A returning save gets the first drop on its very next board. Afterwards
+	# keep quiet stretches between runs, shortening those stretches as Nibs changes.
+	var boards := [[7], [6, 9], [4, 7, 9], [6, 8, 9], [4, 6, 8, 9], [4, 6, 7, 8, 9]]
+	if Save.beat_seen("eye_refill") and Levels.local_of(n) not in boards[w - 1]:
+		return 0
+	return [5, 5, 6, 6, 7, 8][w - 1]
 
 
 func chime_pitch(n: int) -> float:

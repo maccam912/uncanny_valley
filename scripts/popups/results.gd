@@ -120,8 +120,6 @@ func _run(score_l: Label, cont: Button) -> void:
 			await _charm_complete()
 		"true_name":
 			await _true_name()
-		"door_opens":
-			await _door_opens()
 	cont.disabled = false
 	create_tween().tween_property(cont, "modulate:a", 1.0, 0.25)
 
@@ -177,15 +175,3 @@ func _true_name() -> void:
 	UI.pop_in(l)
 	Save.mark_beat("true_name")
 	await get_tree().create_timer(2.4).timeout
-
-
-func _door_opens() -> void:
-	## W6-10: the counter hits 0 and the door at level 23½ opens.
-	Sfx.play("creak", 0.8, 0.0)
-	App.app.glitch("palette", 1.5, 0.8)
-	var l := UI.label("Something opened on the map.", 30, UI.BLOOD, UI.CREAM, 4)
-	box.add_child(l)
-	box.move_child(l, box.get_child_count() - 2)
-	UI.pop_in(l)
-	Save.mark_beat("door_opens")
-	await get_tree().create_timer(1.6).timeout

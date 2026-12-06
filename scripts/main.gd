@@ -118,6 +118,8 @@ func _first_screen() -> String:
 		return "warning"
 	if not bool(Save.data.terms_accepted):
 		return "terms"
+	if Save.release_pending() or Save.data.out_epilogue_pending:
+		return "ending"
 	if Save.data.ending != "":
 		return "title"
 	return "splash"
@@ -126,6 +128,12 @@ func _first_screen() -> String:
 func go(name: String, params := {}, with_fade := true) -> void:
 	if _busy:
 		return
+	# Older saves can already be standing at the open door or partway
+	# through the retired finale. Their last match has opened it, too.
+	if name == "finale":
+		name = "ending" if Save.release_pending() or Save.data.ending != "" else "map"
+	elif name in ["map", "level"] and Save.release_pending():
+		name = "ending"
 	_busy = true
 	if name == "level" and not params.has("n"):
 		params["n"] = int(args.get("level", Save.data.unlocked))

@@ -70,7 +70,8 @@ func _profile_comparison() -> void:
 
 
 static func play(def: Dictionary, s: int, style := "casual") -> Dictionary:
-	var session := LevelSession.new(def, s * 101)
+	var extra := int(Levels.ninth_column_rows(def.n) > 0)
+	var session := LevelSession.new(def, s * 101, extra)
 	session.cannot_fail = def.n >= 51
 	var rng := RandomNumberGenerator.new()
 	rng.seed = s * 7 + def.n

@@ -22,16 +22,17 @@ func _init(p_def: Dictionary, seed_offset := 0, extra_columns := 0) -> void:
 	def = p_def
 	var columns := 8 + extra_columns
 	var m := Levels.mask_rows(def.mask, columns)
+	var height: int = m[0].size()
 	if extra_columns > 0:
-		var rows := Levels.ninth_column_rows(def.n)
-		for y in 8:
-			m[8][y] = y >= 8 - rows
-	board = Board.new(columns, 8, int(def.seed) + seed_offset, m)
+		var rows := Levels.ninth_column_rows(def.n, height)
+		for y in range(height - rows, height):
+			m[8][y] = true
+	board = Board.new(columns, height, int(def.seed) + seed_offset, m)
 	if extra_columns > 0:
 		board.realistic_column = 8
 	board.fill_initial()
 	if extra_columns > 0:
-		for y in 8:
+		for y in height:
 			var t := board.tile_at(Vector2i(8, y))
 			if t != null:
 				t.real = true
@@ -195,7 +196,6 @@ func takeover_move() -> Dictionary:
 	var marks := goal_marks()
 	for move in moves:
 		probe._load(before)
-		probe.board.lucky_queue = board.lucky_queue
 		probe.board.pending_letters.assign(board.pending_letters)
 		var result := probe.board.swap(move.a, move.b)
 		probe.apply_bonus_steps(result)

@@ -26,14 +26,14 @@ const MASKS := {
 		".######.", "########", "########", "########",
 		"########", "########", "########", ".######."],
 	"heart": [
-		".##..##.", "########", "########", "########",
-		"########", "########", ".######.", "..####.."],
+		".##..##.", "########", "########", "########", "########",
+		".######.", ".######.", "..####..", "...##..."],
 	"cross": [
 		"..####..", "..####..", "########", "########",
 		"########", "########", "..####..", "..####.."],
 	"pillars": [
-		"########", "########", "##.##.##", "########",
-		"########", "##.##.##", "########", "########"],
+		"########", "########", "##.##.##", "##.##.##", "########",
+		"########", "##.##.##", "##.##.##", "########", "########"],
 	"diamond": [
 		"..####..", ".######.", "########", "########",
 		"########", "########", ".######.", "..####.."],
@@ -41,40 +41,69 @@ const MASKS := {
 		"..####..", ".######.", "########", "###..###",
 		"###..###", "########", ".######.", "..####.."],
 	"keyhole": [
-		"########", "###..###", "###..###", "########",
-		"########", "########", "########", "########"],
+		"..####..", ".######.", "###..###", "###..###",
+		".######.", "..####..", "...###..", "...####.",
+		"...####.", "...##...", "...####.", "...####."],
 	"bars": [
 		"#.######", "#.######", "########", "########",
 		"########", "########", "######.#", "######.#"],
+	"bell": [
+		"...##...", "..####..", ".######.", ".######.", ".######.",
+		"########", "########", "########", "...##..."],
+	"candle": [
+		"....##..", "...###..", "...###..", "..####..", "..####..",
+		".######.", ".######.", ".######.", ".######.", "########", "########"],
+	"hourglass": [
+		"########", "########", ".######.", "..####..", "...##...",
+		"...##...", "..####..", ".######.", "########", "########"],
+	"switchback": [
+		"######..", "######..", "..######", "..######", "....####",
+		"..######", ".######.", "######..", "####....", "######..", "######.."],
+	"aqueduct": [
+		"###..###", "###..###", "###..###", "########", "########",
+		"###..###", "###..###", "########", "########", "###..###", "###..###"],
+	"chalice": [
+		"##....##", "###..###", "########", "########", ".######.", "..####..",
+		"...##...", "...##...", "...##...", "..####..", ".######.", "########"],
+	"stairs": [
+		"####....", "####....", "#####...", ".####...", ".#####..", "..####..",
+		"..#####.", "...####.", "...#####", "....####", "...#####", "..######"],
+	"spool": [
+		".######.", "########", "########", "..####..", ".######.", ".######.",
+		".######.", ".######.", "..####..", "########", "########", ".######."],
+	"socket": [
+		"..####..", ".######.", "########", "###..###", "##....##",
+		"##....##", "###..###", "########", ".######.", "..####..", "..####.."],
 }
 
 const WORLD_MASKS := [
-	["full", "rounded", "full", "heart", "rounded", "full", "diamond", "rounded", "heart", "full"],
-	["rounded", "full", "cross", "rounded", "diamond", "full", "heart", "cross", "rounded", "diamond"],
-	["full", "diamond", "rounded", "pillars", "full", "cross", "diamond", "pillars", "eye", "rounded"],
-	["full", "eye", "rounded", "keyhole", "diamond", "pillars", "eye", "full", "keyhole", "eye"],
-	["eye", "full", "bars", "keyhole", "pillars", "eye", "bars", "diamond", "keyhole", "eye"],
-	["eye", "bars", "keyhole", "eye", "pillars", "bars", "eye", "keyhole", "bars", "full"],
+	["full", "bell", "candle", "rounded", "hourglass", "cross", "diamond", "spool", "switchback", "heart"],
+	["stairs", "heart", "aqueduct", "bell", "candle", "hourglass", "switchback", "pillars", "chalice", "eye"],
+	["spool", "switchback", "heart", "pillars", "stairs", "diamond", "aqueduct", "chalice", "hourglass", "keyhole"],
+	["stairs", "socket", "candle", "keyhole", "spool", "bars", "hourglass", "stairs", "aqueduct", "pillars"],
+	["socket", "spool", "bars", "switchback", "pillars", "hourglass", "aqueduct", "stairs", "keyhole", "socket"],
+	["aqueduct", "stairs", "hourglass", "cross", "socket", "keyhole", "chalice", "spool", "switchback", "keyhole"],
 ]
 
 # Hand tuning from the balance bot (tests/balance_test.gd), as goal multipliers.
 const TUNE := {37: 0.82, 45: 0.85}
 
-# Shorter move budgets give particular boards a different pace. The heart
-# and keyhole revisit rune order, the pillars test power use and the chapter
-# closers ask the player to plan for both objectives.
-const CHALLENGE_MOVES := {9: 15, 16: 12, 19: 14, 24: 18, 30: 12, 33: 13, 37: 17, 40: 17, 45: 18, 49: 16, 50: 16}
+# Narrow crossings and sequential runes take extra moves to work through.
+const CHALLENGE_MOVES := {
+	9: 15, 13: 22, 16: 23, 19: 20, 24: 18, 30: 24,
+	33: 13, 37: 14, 40: 17, 45: 20, 49: 21, 50: 16,
+}
 
 # The last board in each world previews its results beat. Board 34 is the
 # first overdraft: zero is the honest opening balance, not a fail screen.
 const SET_PIECES := {
-	10: {"mask": "heart", "moves": 20, "goals": [{"type": "collect", "kind": Board.CANDLE, "count": 10}, {"type": "collect", "kind": Board.MOON, "count": 10}]},
-	20: {"mask": "eye", "moves": 20, "goals": [{"type": "collect", "kind": Board.SKULL, "count": 12}]},
-	30: {"mask": "keyhole", "moves": 21, "goals": [{"type": "runes", "count": 5}, {"type": "fire", "count": 3}]},
-	34: {"mask": "keyhole", "moves": 0, "goals": [{"type": "collect", "kind": Board.MOON, "count": 9}]},
-	40: {"mask": "pillars", "moves": 23, "goals": [{"type": "collect", "kind": Board.EYE, "count": 13}, {"type": "collect", "kind": Board.CANDLE, "count": 13}]},
-	50: {"mask": "eye", "moves": 20, "goals": [{"type": "collect", "kind": Board.EYE, "count": 10}, {"type": "collect", "kind": Board.SKULL, "count": 10}]},
-	60: {"mask": "keyhole", "moves": 23, "goals": [{"type": "collect", "kind": Board.EYE, "count": 23}]},
+	10: {"moves": 20, "goals": [{"type": "collect", "kind": Board.CANDLE, "count": 10}, {"type": "collect", "kind": Board.MOON, "count": 10}]},
+	20: {"moves": 20, "goals": [{"type": "collect", "kind": Board.SKULL, "count": 12}]},
+	30: {"moves": 21, "goals": [{"type": "runes", "count": 5}, {"type": "fire", "count": 3}]},
+	34: {"moves": 0, "goals": [{"type": "collect", "kind": Board.MOON, "count": 9}]},
+	40: {"moves": 23, "goals": [{"type": "collect", "kind": Board.EYE, "count": 13}, {"type": "collect", "kind": Board.CANDLE, "count": 13}]},
+	50: {"moves": 20, "goals": [{"type": "collect", "kind": Board.EYE, "count": 10}, {"type": "collect", "kind": Board.SKULL, "count": 10}]},
+	60: {"moves": 23, "goals": [{"type": "collect", "kind": Board.EYE, "count": 23}]},
 }
 
 # Each world revisits the verbs in a different order. Its last board uses the
@@ -92,26 +121,44 @@ const WORLD_GOALS := [
 const SINGLE_TARGETS := {"wax": 10, "runes": 5, "craft": 5, "fire": 5, "cascade": 8}
 const PAIRED_TARGETS := {"wax": 7, "runes": 4, "craft": 4, "fire": 3, "cascade": 7}
 
-# Two wax patches flank the board, while the rune path bends across it.
-# Mirror the footprints between visits and skip holes in a board’s silhouette.
+# Two wax patches flank the board. Rune sequences either curl around the
+# middle or descend the board. All footprints use an eight-row reference.
 const WAX_PATCH := [
 	Vector2i(2, 3), Vector2i(5, 5), Vector2i(1, 3), Vector2i(6, 5),
 	Vector2i(2, 2), Vector2i(5, 4), Vector2i(1, 2), Vector2i(6, 4),
-	Vector2i(2, 4), Vector2i(5, 6), Vector2i(1, 4), Vector2i(6, 6),
+	Vector2i(2, 4), Vector2i(5, 6),
 ]
 const RUNE_PATH := [
 	Vector2i(2, 4), Vector2i(3, 5), Vector2i(4, 5), Vector2i(5, 4),
-	Vector2i(5, 3), Vector2i(4, 2), Vector2i(3, 2), Vector2i(2, 3),
+	Vector2i(5, 3),
+]
+const RUNE_TRAIL := [
+	Vector2i(2, 1), Vector2i(4, 2), Vector2i(5, 4), Vector2i(3, 5), Vector2i(2, 6),
 ]
 
 
 static func _marked_goal(type: String, n: int, mask_name: String, count: int) -> Dictionary:
+	var rows: Array = MASKS[mask_name]
+	var floor_cells: Array[Vector2i] = []
+	for y in rows.size():
+		for x in rows[y].length():
+			if rows[y][x] == "#":
+				floor_cells.append(Vector2i(x, y))
+	var pattern: Array = WAX_PATCH
+	if type == "runes":
+		pattern = RUNE_PATH if n % 4 < 2 else RUNE_TRAIL
 	var marks: Array[Vector2i] = []
-	for cell: Vector2i in (WAX_PATCH if type == "wax" else RUNE_PATH):
+	for cell: Vector2i in pattern:
 		var x := cell.x if n % 2 == 0 else 7 - cell.x
-		var y := cell.y if n % 3 == 0 else 7 - cell.y
-		if MASKS[mask_name][y][x] == "#":
-			marks.append(Vector2i(x, y))
+		var row := cell.y if n % 3 == 0 else 7 - cell.y
+		var target := Vector2i(x, roundi(row * (rows.size() - 1) / 7.0))
+		# Lay the design along the actual floor, including the narrow necks.
+		var nearest := floor_cells[0]
+		for candidate in floor_cells:
+			if target.distance_squared_to(candidate) < target.distance_squared_to(nearest):
+				nearest = candidate
+		marks.append(nearest)
+		floor_cells.erase(nearest)
 		if marks.size() == count:
 			break
 	return {"type": type, "count": marks.size(), "cells": marks}
@@ -178,7 +225,7 @@ static func mask_rows(name: String, columns := 8) -> Array:
 	var m := []
 	for x in columns:
 		var col := []
-		for y in 8:
+		for y in rows.size():
 			col.append(x < 8 and rows[y][x] == "#")
 		m.append(col)
 	return m
@@ -190,7 +237,7 @@ static func get_level(n: int) -> Dictionary:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7919 * n + 13
 	var scene: Dictionary = SET_PIECES.get(n, {})
-	var mask_name: String = scene.get("mask", WORLD_MASKS[w - 1][l - 1])
+	var mask_name: String = WORLD_MASKS[w - 1][l - 1]
 	var cells := 0
 	for row in MASKS[mask_name]:
 		cells += row.count("#")
@@ -231,8 +278,6 @@ static func get_level(n: int) -> Dictionary:
 			_:
 				var targets := PAIRED_TARGETS if objectives.size() > 1 else SINGLE_TARGETS
 				var count: int = targets[type]
-				if type == "wax" and mask_name == "full" and objectives.size() == 1:
-					count = WAX_PATCH.size()
 				goals.append({"type": type, "count": count})
 	if not scene.is_empty():
 		goals = scene.goals.duplicate(true)
@@ -245,7 +290,7 @@ static func get_level(n: int) -> Dictionary:
 		if g.type == "score":
 			base_star = g.target
 	var stars := [base_star, int(base_star * 1.45 / 50) * 50, int(base_star * 1.95 / 50) * 50]
-	# Keep the authored goals and star thresholds as we tighten the move budget.
+	# The move budget can change independently of the goals and star thresholds.
 	if n >= 7 and n <= 50 and n != 34:
 		moves = int(CHALLENGE_MOVES.get(n, moves - 2))
 	return {
@@ -301,8 +346,8 @@ static func charm_letter_for(n: int) -> String:
 	return CHARM_WORD[i]
 
 
-static func ninth_column_rows(n: int) -> int:
+static func ninth_column_rows(n: int, height := 8) -> int:
 	## The ninth column appears at W4-8 and gains a row every level.
 	if n < 38 or n > 60:
 		return 0
-	return mini(8, n - 37)
+	return mini(height, n - 37)

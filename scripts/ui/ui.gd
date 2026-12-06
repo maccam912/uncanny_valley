@@ -59,9 +59,35 @@ static func make_theme() -> Theme:
 	theme.set_stylebox("grabber_area_highlight", "HSlider", fill)
 	theme.set_icon("grabber", "HSlider", _dot(36, PLUM, CREAM))
 	theme.set_icon("grabber_highlight", "HSlider", _dot(40, PLUM, CREAM))
-	theme.set_color("font_color", "CheckButton", INK)
+	# A switch stays on the cream settings card in every input state.
+	# Give it its own styles so it doesn't inherit the action buttons' pills.
+	var switch_row := StyleBoxFlat.new()
+	switch_row.bg_color = Color("f3e7dc")
+	switch_row.set_corner_radius_all(14)
+	switch_row.set_content_margin_all(12.0)
+	for state in ["normal", "pressed", "hover", "hover_pressed", "disabled"]:
+		theme.set_stylebox(state, "CheckButton", switch_row)
+	var switch_focus := switch_row.duplicate()
+	switch_focus.draw_center = false
+	switch_focus.border_color = PLUM
+	switch_focus.set_border_width_all(3)
+	theme.set_stylebox("focus", "CheckButton", switch_focus)
+	for state in ["font_color", "font_pressed_color", "font_hover_color", "font_hover_pressed_color", "font_focus_color"]:
+		theme.set_color(state, "CheckButton", INK)
+	theme.set_color("font_disabled_color", "CheckButton", Color("665363"))
+	theme.set_constant("outline_size", "CheckButton", 0)
 	theme.set_font_size("font_size", "CheckButton", 28)
+	for on in [false, true]:
+		var source := Art.tex("ui/controls/toggle_on" if on else "ui/controls/toggle_off").get_image()
+		var thumb := source.get_region(source.get_used_rect())
+		thumb.resize(76, 38, Image.INTERPOLATE_LANCZOS)
+		var icon := ImageTexture.create_from_image(thumb)
+		var key := "checked" if on else "unchecked"
+		theme.set_icon(key, "CheckButton", icon)
+		theme.set_icon(key + "_disabled", "CheckButton", icon)
 	theme.set_color("font_color", "LineEdit", INK)
+	theme.set_color("font_placeholder_color", "LineEdit", Color("785d75"))
+	theme.set_color("caret_color", "LineEdit", INK)
 	var le := StyleBoxFlat.new()
 	le.bg_color = Color.WHITE
 	le.border_color = PLUM

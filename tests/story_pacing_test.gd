@@ -48,14 +48,6 @@ func run() -> void:
 			break
 	check(level._refusals == 1 and level.session.score > 0 and level.session.moves_made == 0, "refusal makes a witnessed match without spending a move")
 	check(level.shown_score == level.session.score and level.session.state == "playing" and not save.is_cleared(60), "it can meet the goal but cannot break the last seal by itself")
-	app.go("finale", {}, false)
-	var finale = app.screen
-	finale._orient(8.0)
-	check(finale.flipped and is_equal_approx(finale.stage.rotation, PI), "physical flip enrolls the board")
-	finale._orient(0.0)
-	check(is_equal_approx(finale.stage.rotation, PI), "flat sensor reading preserves orientation")
-	finale._orient(-8.0)
-	check(is_zero_approx(finale.stage.rotation), "turning upright makes the board readable again")
 	app.queue_free()
 	await process_frame
 	await process_frame

@@ -105,7 +105,7 @@ func _starting_boosters() -> void:
 		check(not move.is_empty(), "the %s has a legal opening activation" % booster)
 		if not move.is_empty():
 			for cell in [move.a, move.b]:
-				await _click_at(level.board_view.global_position + level.board_view.center(cell))
+				await _click_at(level.board_view.get_global_transform_with_canvas() * level.board_view.center(cell))
 			await _frames(500)
 			check(b.find_tile(move.id).x < 0, "the player's swap fired %s" % booster)
 		app.go("map", {}, false)
@@ -135,7 +135,7 @@ func _ad() -> void:
 	level.def.goals[0].target = 999999
 	var move: Dictionary = level.session.board.find_moves()[0]
 	for cell in [move.a, move.b]:
-		await _click_at(level.board_view.global_position + level.board_view.center(cell))
+		await _click_at(level.board_view.get_global_transform_with_canvas() * level.board_view.center(cell))
 	await _frames(500)
 	var fail = app.popup_root.get_child(-1)
 	await _tap(fail, "+5 moves (watch ad)")

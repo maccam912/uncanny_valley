@@ -2,7 +2,7 @@ extends "res://tests/test_base.gd"
 ## Loads every script so parse and compile errors fail the suite, then boots
 ## the app and opens each screen and popup once to catch errors in _ready.
 
-const SCREENS := ["warning", "terms", "splash", "title", "map", "level", "finale", "ending"]
+const SCREENS := ["warning", "terms", "splash", "title", "map", "level", "ending"]
 const POPUPS := ["SettingsPopup", "AdPlayer", "CharmBook", "DailyPopup", "WheelPopup", "PiggyPopup",
 	"RatePopup", "NotifyPopup", "PactPopup", "LivesPopup", "NamePopup", "LevelStartPopup", "PausePopup"]
 
@@ -49,6 +49,12 @@ func run() -> void:
 		if cls == "LevelStartPopup":
 			check(p.panel.get_theme_stylebox("panel") == root.theme.get_stylebox("panel", "PanelContainer"),
 					"the level card inherits the game theme across its canvas layer")
+		elif cls == "SettingsPopup":
+			var toggle: CheckButton = p.find_children("*", "CheckButton", true, false)[0]
+			for state in ["font_pressed_color", "font_hover_color", "font_hover_pressed_color", "font_focus_color"]:
+				check(toggle.get_theme_color(state) == toggle.get_theme_color("font_color"),
+						"settings switch keeps its dark label in " + state)
+			check(toggle.get_theme_constant("outline_size") == 0, "switch labels are free of the action-button outline")
 		p.queue_free()
 		await _frames(1)
 	# Tear down so nothing is reported as leaked at exit.

@@ -15,7 +15,7 @@ func run() -> void:
 	level.idle = 7.0
 	await _until(func(): return not level._takeover_move.is_empty())
 	check(level._playing and not level._takeover_played, "a struggling World 5 player gets a preview while the board is still theirs")
-	var point: Vector2 = level.board_view.global_position + level.board_view.center(Vector2i(3, 3))
+	var point: Vector2 = level.board_view.get_global_transform_with_canvas() * level.board_view.center(Vector2i(3, 3))
 	for down in [true, false]:
 		var event := InputEventMouseButton.new()
 		event.button_index = MOUSE_BUTTON_LEFT

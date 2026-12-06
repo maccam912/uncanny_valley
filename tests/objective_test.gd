@@ -49,8 +49,11 @@ func run() -> void:
 			check(not Levels.goal_text(goal).is_empty() and Levels.goal_target(goal) > 0, "level %d has a readable objective" % [n + 1])
 			if goal.has("cells"):
 				check(goal.count == goal.cells.size(), "every spatial goal can finish")
+				var distinct := {}
 				for cell in goal.cells:
 					check(mask[cell.x][cell.y], "marked floor exists on the authored board")
+					distinct[cell] = true
+				check(distinct.size() == goal.count, "every mark occupies a different floor tile")
 
 
 func _wisp_follows_runes_between_waves() -> void:

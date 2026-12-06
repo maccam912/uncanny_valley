@@ -3,30 +3,41 @@ extends Control
 ## nodes, villagers along the path, melted shop signs, and (from W3-4) a locked
 ## door at level 23½ whose path grows off the edge of the map.
 
+const MapPanel := preload("res://scripts/view/map_panel.gd")
 const NODE_SIZE := 104.0
 const NODE_TAP_RADIUS := NODE_SIZE * 0.62
 const VILLAGERS := ["acorn_child", "frog_gardener", "moth_postman", "mushroom_baker", "owl_librarian", "snail_florist"]
-# Where along each world's road the villagers stand (fraction of road points, side).
-const VILLAGER_SPOTS := [[0.28, 1], [0.72, -1]]
-const SIGN_SPOTS := [[0.12, -1], [0.55, 1]]
+# Centers of the villagers and signs on each illustration. Leave room for the
+# road, level medals, star rows, and the door at 23½.
+const VILLAGER_SPOTS := [
+	[Vector2(.561, .740), Vector2(.472, .153)], [Vector2(.272, .563), Vector2(.328, .165)],
+	[Vector2(.506, .786), Vector2(.672, .199)], [Vector2(.561, .740), Vector2(.206, .170)],
+	[Vector2(.739, .637), Vector2(.428, .364)], [Vector2(.472, .751), Vector2(.694, .125)],
+]
+const SIGN_SPOTS := [
+	[Vector2(.228, .945), Vector2(.550, .370)], [Vector2(.283, .911), Vector2(.628, .353)],
+	[Vector2(.239, .939), Vector2(.583, .455)], [Vector2(.169, .448), Vector2(.500, .499), Vector2(.829, .384)],
+	[Vector2(.417, .803), Vector2(.494, .552)], [Vector2(.283, .928), Vector2(.594, .398)],
+]
 
+var map_window: Control
 var content: Control
 var nodes: Array = []  # {n, pos, ctrl}
 var door_rect := Rect2()
 var door_open := false
 var villager_spots: Array = []  # {pos, ctrl}
-var map_h := 1080.0
+var map_h := 1404.0
 var worlds_shown := 1
 var current := 1
 var cw := 1
 var ending := ""
 var avatar: Control
 var top_bar: Control
+var play_button: Button
 var lives_label: Label
 var coins_label: Label
 var seal_label: Label
 var event_label: Label
-var _paths := {}
 var _dragging := false
 var _moved := 0.0
 var _vel := 0.0
@@ -46,14 +57,13 @@ func _ready() -> void:
 	cw = Save.current_world()
 	if ending == "":
 		Save.refresh_lives()
-	var f := FileAccess.open("res://assets/environments/maps/paths.json", FileAccess.READ)
-	if f:
-		_paths = JSON.parse_string(f.get_as_text())
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	_build()
 	_build_top_bar()
 	_build_side_buttons()
+	_fit_viewport()
 	_scroll_to_node(current, false)
+	get_viewport().size_changed.connect(_fit_viewport)
 	Sfx.music("w%d" % cw if ending == "" else "w1")
 	var room_db := -60.0
 	if Director.unlocked("room_tone", current):
@@ -65,43 +75,44 @@ func _ready() -> void:
 # ------------------------------------------------------------ build
 
 func _map_y(w: int) -> float:
-	return (worlds_shown - w) * map_h
+	return (worlds_shown - w) * map_h * (1.0 - MapPanel.OVERLAP)
 
 
 func _build() -> void:
-	var vw := get_viewport_rect().size
-	map_h = vw.x * 1536.0 / 1024.0
-	worlds_shown = mini(6, cw + 1)
-	if ending != "":
-		worlds_shown = 1
-		map_h = maxf(map_h, vw.y + 300)
+	var backdrop := UI.tex_rect(Art.playfield(cw), Vector2.ZERO)
+	backdrop.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	backdrop.modulate = Color(0.49, 0.39, 0.51)
+	add_child(backdrop)
+	backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	# The atlas has its own scrolling area between the two fixed control bands.
+	# At either limit the edge of the painting is fully visible inside this area.
+	map_window = Control.new()
+	map_window.clip_contents = true
+	map_window.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(map_window)
+	worlds_shown = mini(6, cw + 1) if ending == "" else 1
 	content = Control.new()
 	content.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	content.size = Vector2(vw.x, worlds_shown * map_h)
-	add_child(content)
+	content.size = Vector2(720.0, _map_y(1) + map_h)
+	map_window.add_child(content)
 	var darkness := clampf(0.06 * Save.data.declined.size(), 0.0, 0.3)
 	if ending != "":
 		darkness = 0.0
 	for w in range(1, worlds_shown + 1):
-		var tr := TextureRect.new()
+		var tr := MapPanel.new()
 		var tex := Art.world_map(w)
 		if w == 1 and ending == "out":
 			tex = Art.tex("environments/maps/ending_out")
 		elif w == 1 and ending in ["sealed", "never"]:
 			tex = Art.tex("environments/maps/ending_sealed")
-		tr.texture = tex
-		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		tr.stretch_mode = TextureRect.STRETCH_SCALE
-		if ending != "":
-			tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-		tr.size = Vector2(vw.x, map_h)
+		tr.setup(w, Vector2(content.size.x, map_h), tex, ending == "")
 		tr.position = Vector2(0, _map_y(w))
-		tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var v := 1.0 - darkness
 		tr.modulate = Color(v, v, v)
 		if w > cw:
-			tr.modulate = Color(0.35, 0.3, 0.4)
+			tr.modulate = Color(0.40, 0.34, 0.44)
 		content.add_child(tr)
+	_build_trail()
 	if ending == "":
 		for w in range(1, worlds_shown + 1):
 			_build_world_props(w)
@@ -118,25 +129,49 @@ func _build() -> void:
 	_place_avatar(current, false)
 
 
-func _road(w: int) -> Array:
-	var key: String = Art.MAPS[w - 1]
-	if _paths.has(key):
-		return _paths[key].road
-	return []
+func _road_pos(w: int, y: float) -> Vector2:
+	var x := MapPanel.joined_x(w, y) if ending == "" else MapPanel.road_x(w, y)
+	return Vector2(x * content.size.x, _map_y(w) + y * map_h)
 
 
 func _node_pos(n: int) -> Vector2:
 	var w := Levels.world_of(n) if ending == "" else 1
-	var key: String = Art.MAPS[w - 1]
-	var p := Vector2(0.5, 1.0 - Levels.local_of(n) / 11.0)
-	if _paths.has(key):
-		var a: Array = _paths[key].nodes[Levels.local_of(n) - 1]
-		p = Vector2(a[0], a[1])
-	var drawn_width := content.size.x if ending == "" else maxf(content.size.x, map_h * 2.0 / 3.0)
-	var x := content.size.x * 0.5 + (p.x - 0.5) * drawn_width
-	if ending != "":
-		x = clampf(x, NODE_SIZE * 0.5, content.size.x - NODE_SIZE * 0.5)
-	return Vector2(x, _map_y(w) + p.y * map_h)
+	var stop := n if ending == "" else Levels.local_of(n)
+	return _road_pos(w, MapPanel.stop_y(stop))
+
+
+func _build_trail() -> void:
+	# Inlaid markers follow the painted bends. Carry their spacing across the
+	# world joins so that a junction reads as another step on the same trail.
+	var next_stone := 22.0
+	for w in range(1, worlds_shown + 1):
+		var stones := PackedVector2Array()
+		var bottom := MapPanel.stop_y(1) if w == 1 else 1.0 - MapPanel.OVERLAP
+		var top := MapPanel.stop_y(60) if w == 6 else 0.0
+		if ending != "":
+			top = MapPanel.stop_y(10)
+		var last := _road_pos(w, bottom)
+		for i in range(1, 181):
+			var p := _road_pos(w, lerpf(bottom, top, i / 180.0))
+			var length := p.distance_to(last)
+			var dir := last.direction_to(p)
+			while next_stone <= length:
+				var mid := last + dir * next_stone
+				var across := Vector2(-dir.y, dir.x) * 5.0
+				stones.append(mid - across)
+				stones.append(mid + across)
+				next_stone += 27.0
+			next_stone -= length
+			last = p
+		var trail := Node2D.new()
+		var ink := Color("6f46476e") if w < 5 else Color("30161db8")
+		var inlay := Color("ffe3afdf") if w < 5 else Color("e8ac91bb")
+		if w > cw:
+			trail.modulate = Color(0.65, 0.55, 0.66)
+		trail.draw.connect(func():
+			trail.draw_multiline(stones, ink, 7.0, true)
+			trail.draw_multiline(stones, inlay, 3.5, true))
+		content.add_child(trail)
 
 
 func _add_node(n: int) -> void:
@@ -174,42 +209,29 @@ func _add_node(n: int) -> void:
 
 
 func _build_world_props(w: int) -> void:
-	var road := _road(w)
-	if road.is_empty():
-		return
 	# Villagers face the path. From W2 more of them face the camera each
 	# world, and from W4 they all do, in every world.
-	if Director.unlocked("villagers", current) or ending == "out" or true:
-		for i in VILLAGER_SPOTS.size():
-			var spot: Array = VILLAGER_SPOTS[i]
-			var idx := (w * 2 + i) % VILLAGERS.size()
-			var pos := _road_point(w, road, spot[0], spot[1] * 120.0)
-			var facing := _faces_camera(w, i)
-			var v := UI.texture_rect("characters/villagers/%s/%s" % [VILLAGERS[idx], "camera" if facing else "path"], Vector2(130, 125))
-			v.position = pos - Vector2(65, 110)
-			v.flip_h = spot[1] > 0 and not facing
-			v.pivot_offset = Vector2(65, 120)
-			content.add_child(v)
-			villager_spots.append({"pos": pos, "ctrl": v, "facing": facing})
-	# Melted shop signs. Lettering gets more legible each world; in W4 three
-	# signs in a row read LET, ME, OUT.
-	var stage := clampi(cw, 1, 4) if ending != "out" else 1
-	if w == 4 and cw >= 4 and ending != "out":
-		var words := ["let", "me", "out"]
-		for i in 3:
-			var p := _road_point(w, road, 0.36 + 0.07 * i, -150.0 + i * 10.0)
-			p.x = 140.0 + i * 215.0
-			var s := UI.texture_rect("environments/props/shop_sign_%s_04" % words[i], Vector2(190, 112))
-			s.position = p - Vector2(95, 56)
-			content.add_child(s)
-	else:
-		for i in SIGN_SPOTS.size():
-			var spot: Array = SIGN_SPOTS[i]
-			var word: String = ["let", "me", "out"][(w + i) % 3]
-			var p := _road_point(w, road, spot[0], spot[1] * 150.0)
-			var s := UI.texture_rect("environments/props/shop_sign_%s_%02d" % [word, stage], Vector2(170, 100))
-			s.position = p - Vector2(85, 50)
-			content.add_child(s)
+	var extent := Vector2(content.size.x, map_h)
+	var origin := Vector2(0, _map_y(w))
+	for i: int in VILLAGER_SPOTS[w - 1].size():
+		var spot: Vector2 = VILLAGER_SPOTS[w - 1][i]
+		var idx := (w * 2 + i) % VILLAGERS.size()
+		var facing := _faces_camera(w, i)
+		var v := UI.texture_rect("characters/villagers/%s/%s" % [VILLAGERS[idx], "camera" if facing else "path"], Vector2(130, 125))
+		v.position = origin + spot * extent - v.size * 0.5
+		v.flip_h = spot.x > MapPanel.joined_x(w, spot.y) and not facing
+		v.pivot_offset = Vector2(65, 120)
+		content.add_child(v)
+		villager_spots.append({"pos": v.position + Vector2(65, 110), "ctrl": v, "facing": facing})
+	# Across the fourth world the three signs can be read together: LET ME OUT.
+	var stage := clampi(cw, 1, 4)
+	var words := ["let", "me", "out"]
+	var signs: Array = SIGN_SPOTS[w - 1]
+	for i in signs.size():
+		var word: String = words[i] if w == 4 else words[(w + i) % words.size()]
+		var s := UI.texture_rect("environments/props/shop_sign_%s_%02d" % [word, stage], Vector2(170, 100))
+		s.position = origin + signs[i] * extent - s.size * 0.5
+		content.add_child(s)
 
 
 func _faces_camera(w: int, i: int) -> bool:
@@ -222,26 +244,7 @@ func _faces_camera(w: int, i: int) -> bool:
 	return slot < share
 
 
-func _road_point(w: int, road: Array, frac: float, side: float) -> Vector2:
-	var i := clampi(int(frac * (road.size() - 1)), 1, road.size() - 2)
-	var a := Vector2(road[i - 1][0], road[i - 1][1])
-	var b := Vector2(road[i + 1][0], road[i + 1][1])
-	var p := Vector2(road[i][0], road[i][1])
-	var dir := (b - a)
-	dir = Vector2(dir.x * content.size.x, dir.y * map_h).normalized()
-	var normal := Vector2(-dir.y, dir.x)
-	var out := Vector2(p.x * content.size.x, _map_y(w) + p.y * map_h) + normal * side
-	out.x = clampf(out.x, 80.0, content.size.x - 80.0)
-	return out
-
-
 func _fog(w: int) -> void:
-	var fog := ColorRect.new()
-	fog.color = Color(0.2, 0.1, 0.25, 0.55)
-	fog.position = Vector2(0, _map_y(w))
-	fog.size = Vector2(content.size.x, map_h)
-	fog.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	content.add_child(fog)
 	var l := UI.label("World %d\n%s" % [w, Levels.WORLD_NAMES[w - 1] if w < 6 else "□□□□□"], 44, UI.CREAM, UI.PLUM, 12)
 	l.size = Vector2(content.size.x, 200)
 	l.position = Vector2(0, _map_y(w) + map_h * 0.62)
@@ -257,13 +260,17 @@ func _build_door() -> void:
 		return
 	# The branch leaves the inside of the bend between 23 and 24. Later
 	# versions of the same trail continue past the door towards the map edge.
-	var junction := (_node_pos(23) + _node_pos(24)) * 0.5
+	var junction := _road_pos(3, (MapPanel.stop_y(23) + MapPanel.stop_y(24)) * 0.5)
 	var stage := "short" if cw <= 3 else ("growing" if cw <= 5 else "extended")
-	var path := UI.texture_rect("environments/props/path_23_half_" + stage, Vector2(610, 82) * content.size.x / 720.0)
+	var path := UI.texture_rect("environments/props/path_23_half_" + stage, Vector2(970 if stage == "short" else 610, 82))
+	path.stretch_mode = TextureRect.STRETCH_SCALE
 	path.position = junction - Vector2(path.size.x, path.size.y * 0.5)
 	path.flip_h = true
+	var material := ShaderMaterial.new()
+	material.shader = preload("res://scripts/shaders/map_junction.gdshader")
+	path.material = material
 	content.add_child(path)
-	var pos := junction - Vector2(path.size.x * 0.4, 0)
+	var pos := junction - Vector2(300, 0)
 	door_open = Save.is_cleared(Levels.COUNT)
 	var d := UI.texture_rect("environments/props/door_23_half_" + ("open" if door_open else "locked"), Vector2(112, 112))
 	d.pivot_offset = Vector2(56, 92)
@@ -313,18 +320,6 @@ func _build_top_bar() -> void:
 	top_bar.size = Vector2(get_viewport_rect().size.x, 120)
 	top_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(top_bar)
-	var shade := TextureRect.new()
-	var grad := GradientTexture2D.new()
-	grad.fill_from = Vector2(0, 0)
-	grad.fill_to = Vector2(0, 1)
-	var g := Gradient.new()
-	g.set_color(0, Color(0.15, 0.05, 0.18, 0.6))
-	g.set_color(1, Color(0.15, 0.05, 0.18, 0.0))
-	grad.gradient = g
-	shade.texture = grad
-	shade.size = Vector2(get_viewport_rect().size.x, 160)
-	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	top_bar.add_child(shade)
 	if ending == "":
 		var lives_btn := _pill_button(Art.heart(cw, cw >= 5), Vector2(24, 22), 170)
 		lives_label = lives_btn.get_meta("label")
@@ -341,14 +336,20 @@ func _build_top_bar() -> void:
 	gear.position = Vector2(get_viewport_rect().size.x - 100, 18)
 	gear.pressed.connect(func(): App.app.open_popup(SettingsPopup.new()))
 	top_bar.add_child(gear)
+	gear.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	# The seal counter. Tiny and honest; it grows every world.
-	seal_label = UI.label("", Director.seal_font_size(cw) + 8, UI.CREAM, UI.WET_BLACK, 6)
-	seal_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	seal_label.position = Vector2(get_viewport_rect().size.x - 420, 96)
-	seal_label.size = Vector2(400, 40 + Director.seal_font_size(cw))
-	if ending == "out":
-		seal_label.visible = false
+	var seal_caption := UI.label("Seals", 22, UI.CREAM, UI.WET_BLACK, 4)
+	seal_caption.position = Vector2(get_viewport_rect().size.x - 320, 27)
+	seal_caption.size = Vector2(64, 58)
+	seal_caption.visible = ending != "out"
+	top_bar.add_child(seal_caption)
+	seal_caption.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	seal_label = UI.label("", mini(78, Director.seal_font_size(cw) + 12), UI.CREAM, UI.WET_BLACK, 6)
+	seal_label.position = Vector2(seal_caption.position.x + 65, 8)
+	seal_label.size = Vector2(145, 88)
+	seal_label.visible = ending != "out"
 	top_bar.add_child(seal_label)
+	seal_label.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	_refresh_bar()
 
 
@@ -386,17 +387,17 @@ func _refresh_bar() -> void:
 		Save.refresh_lives()
 		lives_label.text = str(int(Save.data.lives))
 		coins_label.text = UI.number(int(Save.data.coins))
-	seal_label.text = "Seals: %d" % Save.seals_left()
+	seal_label.text = str(Save.seals_left())
 
 
 func _build_side_buttons() -> void:
 	if ending != "":
 		_add_play_button(Levels.postgame_title(ending, current))
 		return
-	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 10)
-	col.position = Vector2(14, 160 + top_bar.position.y)
-	add_child(col)
+	var col := HBoxContainer.new()
+	col.add_theme_constant_override("separation", 4)
+	col.position = Vector2(14, 111)
+	top_bar.add_child(col)
 	var haunted := ending != "out"
 	_side(col, "ui/cards/calendar_offering" if cw >= 3 and haunted else "ui/cards/calendar_login",
 		"Offering" if cw >= 3 and haunted else "Daily", func(): App.app.open_popup(DailyPopup.new()),
@@ -410,16 +411,18 @@ func _build_side_buttons() -> void:
 	# Event banner, top right under the bar.
 	if Director.unlocked("event_timer", current) and haunted:
 		var banner := Control.new()
-		banner.position = Vector2(get_viewport_rect().size.x - 250, 150 + top_bar.position.y)
-		banner.size = Vector2(240, 140)
+		banner.position = Vector2(get_viewport_rect().size.x - 240, 108)
+		banner.size = Vector2(234, 96)
 		banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		add_child(banner)
-		var art := UI.texture_rect("ui/charms/event_banner", Vector2(240, 140))
-		banner.add_child(art)
-		event_label = UI.label("", 18, UI.CREAM, UI.PLUM, 6)
-		event_label.size = Vector2(200, 60)
-		event_label.position = Vector2(20, 42)
-		event_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		top_bar.add_child(banner)
+		banner.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+		var title := UI.label("Spooky Season", 23, UI.LILAC, UI.WET_BLACK, 4)
+		title.size = Vector2(banner.size.x, 38)
+		title.position.y = 8
+		banner.add_child(title)
+		event_label = UI.label("", 18, UI.CREAM, UI.WET_BLACK, 3)
+		event_label.size = Vector2(banner.size.x, 36)
+		event_label.position.y = 45
 		banner.add_child(event_label)
 		_refresh_event()
 	# Play button
@@ -435,19 +438,17 @@ func _add_play_button(caption: String) -> void:
 	play.anchor_bottom = 1.0
 	play.offset_left = -190
 	play.offset_right = 190
-	var inset := get_viewport_rect().end.y - UI.safe_rect(get_viewport()).end.y
-	play.offset_top = -150 - inset
-	play.offset_bottom = -46 - inset
 	play.pressed.connect(func(): _open_level(current))
 	add_child(play)
+	play_button = play
 
 
-func _side(col: VBoxContainer, icon: String, label: String, cb: Callable, reward_available := Callable()) -> void:
+func _side(col: HBoxContainer, icon: String, label: String, cb: Callable, reward_available := Callable()) -> void:
 	var b := TextureButton.new()
 	b.texture_normal = Art.tex(icon)
 	b.ignore_texture_size = true
 	b.stretch_mode = TextureButton.STRETCH_KEEP_ASPECT_CENTERED
-	b.custom_minimum_size = Vector2(92, 92)
+	b.custom_minimum_size = Vector2(87, 92)
 	b.pivot_offset = Vector2(46, 46)
 	b.pressed.connect(func():
 		Sfx.tap()
@@ -455,7 +456,7 @@ func _side(col: VBoxContainer, icon: String, label: String, cb: Callable, reward
 	b.button_down.connect(func(): b.scale = Vector2(0.9, 0.9))
 	b.button_up.connect(func(): b.create_tween().tween_property(b, "scale", Vector2.ONE, 0.2).set_trans(Tween.TRANS_BACK))
 	var l := UI.label(label, 20, UI.CREAM, UI.PLUM, 6)
-	l.size = Vector2(92, 28)
+	l.size = Vector2(87, 28)
 	l.position = Vector2(0, 70)
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	b.add_child(l)
@@ -479,13 +480,13 @@ func _refresh_event() -> void:
 		return
 	var s := Director.event_seconds_left()
 	if s <= 0:
-		event_label.text = "Spooky Season is HERE"
+		event_label.text = "It’s HERE"
 		return
 	var d := s / 86400
 	var h := (s % 86400) / 3600
 	var m := (s % 3600) / 60
 	var secs := s % 60
-	event_label.text = "Spooky Season starts in %dd %dh %02dm %02ds!" % [d, h, m, secs] if cw >= 5 else "Spooky Season starts in %dd %dh!" % [d, h]
+	event_label.text = "Starts in %dd %dh %02dm %02ds!" % [d, h, m, secs] if cw >= 5 else "Starts in %dd %dh!" % [d, h]
 
 
 # ------------------------------------------------------------ arrival & beats
@@ -582,8 +583,25 @@ func _find_node(n: int):
 
 # ------------------------------------------------------------ scrolling & input
 
+func _fit_viewport() -> void:
+	# Keep the same part of the trail in view if the window or safe area changes.
+	var focus := (map_window.size.y * 0.52 - content.position.y) / content.scale.y
+	var view := get_viewport_rect().size
+	var safe := UI.safe_rect(get_viewport())
+	top_bar.position.y = safe.position.y
+	top_bar.size.x = view.x
+	map_window.position.y = safe.position.y + (106 if ending != "" else 215)
+	map_window.size = Vector2(view.x, safe.end.y - 136 - map_window.position.y)
+	var zoom := view.x / content.size.x
+	content.scale = Vector2(zoom, maxf(zoom, map_window.size.y / content.size.y))
+	var bottom_inset := view.y - safe.end.y
+	play_button.offset_top = -121 - bottom_inset
+	play_button.offset_bottom = -17 - bottom_inset
+	_scroll_to_y(focus, false)
+
+
 func _min_y() -> float:
-	return minf(0.0, get_viewport_rect().size.y - content.size.y)
+	return minf(0.0, map_window.size.y - content.size.y * content.scale.y)
 
 
 func _scroll_to_node(n: int, animate: bool) -> void:
@@ -591,7 +609,7 @@ func _scroll_to_node(n: int, animate: bool) -> void:
 
 
 func _scroll_to_y(y: float, animate: bool) -> void:
-	var target := clampf(-y + get_viewport_rect().size.y * 0.58, _min_y(), 0.0)
+	var target := clampf(-y * content.scale.y + map_window.size.y * 0.52, _min_y(), 0.0)
 	_vel = 0.0
 	if not animate:
 		content.position.y = target
@@ -655,7 +673,9 @@ func _process(delta: float) -> void:
 func _tap(screen_pos: Vector2) -> void:
 	if _busy or App.app.has_popup():
 		return
-	var p := screen_pos - content.position
+	if not map_window.get_rect().has_point(screen_pos):
+		return
+	var p := content.get_global_transform().affine_inverse() * screen_pos
 	if door_rect.size != Vector2.ZERO and door_rect.has_point(p):
 		_tap_door()
 		return

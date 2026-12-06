@@ -1,6 +1,6 @@
 extends "res://tests/test_base.gd"
 ## Drive the board through viewport taps so the model, animation, HUD and save all
-## see the same move. The finale counts matches even on attempts that end early.
+## see the same move. Match history includes attempts that end early.
 
 var app
 var save
@@ -37,7 +37,7 @@ func run() -> void:
 	await _wait_for_popup()
 	check(level.session.state == "won" and level.shown_score == level.session.score, "bonus finishes at the score on the board")
 	check(save.data.match_total == level.session.board.matches_made, "win and bonus are each counted once")
-	check(save.data.matches_by_kind == level.session.board.cleared_by_kind, "the finale tile pool includes the bonus")
+	check(save.data.matches_by_kind == level.session.board.cleared_by_kind, "the per-kind totals include the bonus")
 
 	# Replay the cleared level and quit between two waves.
 	var old_total: int = save.data.match_total
@@ -71,11 +71,16 @@ func run() -> void:
 	var old_score: int = level.shown_score
 	var old_moves: int = level.shown_moves
 	old_total = save.data.match_total
-	await _swap(level.session.board.find_moves()[0])
+	var ordinary_moves: Array = level.session.board.find_moves().filter(func(m: Dictionary):
+		return level.session.board.tile_at(m.a).special == Board.Special.NONE and level.session.board.tile_at(m.b).special == Board.Special.NONE)
+	check(not ordinary_moves.is_empty(), "the rewind fixture offers a swap which matches ordinary pieces")
+	if ordinary_moves.is_empty():
+		return
+	await _swap(ordinary_moves[0])
 	await _ready_for_move()
 	check(level.session.board.snapshot() == before, "the level 26 undo restored the board")
 	check(level.shown_score == old_score and level.shown_moves == old_moves and level.shown_collected == level.session.collected, "undo rewinds all visible counters")
-	check(save.data.match_total > old_total, "the finale remembers matches the player saw rewind")
+	check(save.data.match_total > old_total, "the history retains matches the player saw rewind")
 	app.queue_free()
 	await _frames(2)
 	root.theme = null

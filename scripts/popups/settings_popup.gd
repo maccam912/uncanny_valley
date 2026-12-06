@@ -15,11 +15,9 @@ func build() -> void:
 		_slider(pair[0], pair[1], world >= 4)
 	_toggle("Vibration", "haptics", false)
 	_toggle("Reduce flashing", "reduce_flash", false)
-	_toggle("Skip phone flip", "skip_flip", false)
+	_toggle("Ignore phone tilt", "skip_flip", false)
 	if Director.unlocked("keep_door", int(Save.data.unlocked)) and Save.data.get("ending", "") != "out":
-		var t := _toggle("Keep door open", "keep_door_open", true)
-		t.disabled = true
-		t.button_pressed = true
+		_toggle("Keep door open", "keep_door_open", true)
 	var name_row := HBoxContainer.new()
 	name_row.add_theme_constant_override("separation", 12)
 	var nl := UI.body("Name", 28)
@@ -86,17 +84,14 @@ func _creep_back(s: HSlider, key: String) -> void:
 	tw.tween_property(s, "value", minf(1.0, s.value + 0.3), 2.5).set_trans(Tween.TRANS_SINE)
 
 
-func _toggle(label: String, key: String, locked: bool) -> CheckButton:
+func _toggle(label: String, key: String, locked: bool) -> void:
 	var c := CheckButton.new()
 	c.text = label
-	c.button_pressed = bool(Save.setting(key))
-	c.add_theme_font_size_override("font_size", 28)
-	c.add_theme_color_override("font_color", UI.INK)
-	c.add_theme_color_override("font_disabled_color", Color(0.4, 0.3, 0.4, 0.7))
+	c.button_pressed = locked or bool(Save.setting(key))
 	c.toggled.connect(func(on):
 		Save.set_setting(key, on)
 		Sfx.tap())
 	if locked:
 		c.disabled = true
+		c.add_theme_color_override("button_checked_color", Color("c7bdca"))
 	box.add_child(c)
-	return c

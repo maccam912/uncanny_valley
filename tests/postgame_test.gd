@@ -52,7 +52,7 @@ func _campaign_door() -> void:
 		var p: Vector2 = map._node_pos(n)
 		check(p.distance_to(p.clamp(door.position, door.end)) >= map.NODE_TAP_RADIUS, "door clears the tap target for level %d" % n)
 	for n in [23, 24]:
-		_tap(map.content.position + map._node_pos(n))
+		_tap(map.content.get_global_transform() * map._node_pos(n))
 		var card = app.popup_root.get_child(0) if app.has_popup() else null
 		check(card != null and card.get("n") == n and _button(card, "Play!") != null, "tapping level %d opens its own start card" % n)
 		if card:

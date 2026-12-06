@@ -48,14 +48,14 @@ var next_id := 1
 
 # Knobs the glitch director turns. All of them change what drops, never the rules.
 var eye_bias := 0.0  # extra weight added to the eye tile in refills
-var lucky_queue := 0  # forced eye drops remaining (the "Lucky!" streak)
+var lucky_queue := 0  # Minimum eyes left in the streak; finish the whole refill together.
 var pending_letters: Array[String] = []  # charm letters waiting to drop
 var rise_next_refill := false  # one column refills from below on the next clear
 var hand_mode := false  # 4-matches make the Hand instead of a lantern
 var hand_wild := 0.0  # chance the Hand grabs a row the player did not target
 var realistic_column := -1  # tiles spawning in this column are drawn "real"
 
-# Running totals for goals, the Charm Book and the finale's tile pool.
+# Running totals for goals, the Charm Book and the player’s match history.
 var cleared_by_kind := [0, 0, 0, 0, 0, 0]
 var matches_made := 0
 var letters_collected: Array[String] = []
@@ -161,9 +161,6 @@ func _new_tile(kind: int) -> Tile:
 
 
 func _random_kind(avoid: Array = []) -> int:
-	if lucky_queue > 0 and not avoid.has(EYE):
-		lucky_queue -= 1
-		return EYE
 	var weights := []
 	var total := 0.0
 	for k in KINDS:
@@ -876,6 +873,7 @@ func _choose_special_cell(g: Dictionary, recent: Array, spec: int) -> Vector2i:
 
 func _gravity_and_refill(step: Dictionary) -> Array:
 	var moved := []
+	var eye_refill := lucky_queue > 0
 	var rising_column := -1
 	if rise_next_refill and not step.cleared.is_empty():
 		var tile: Dictionary = step.cleared[rng.randi_range(0, step.cleared.size() - 1)]
@@ -909,7 +907,7 @@ func _gravity_and_refill(step: Dictionary) -> Array:
 				moved.append(Vector2i(x, y))
 		for i in range(tiles.size(), slots.size()):
 			var y: int = slots[i]
-			var t := _new_tile(_random_kind())
+			var t := _new_tile(EYE if eye_refill else _random_kind())
 			if not pending_letters.is_empty() and rng.randf() < 0.35:
 				t.letter = pending_letters.pop_front()
 			if x == realistic_column:
@@ -923,6 +921,9 @@ func _gravity_and_refill(step: Dictionary) -> Array:
 			d["upward"] = upward
 			step.spawns.append(d)
 			moved.append(Vector2i(x, y))
+	if eye_refill and not step.spawns.is_empty():
+		step["eye_refill"] = true
+		lucky_queue = maxi(0, lucky_queue - step.spawns.size())
 	return moved
 
 
@@ -1003,6 +1004,7 @@ func save_state() -> Dictionary:
 		"tiles": tiles, "next_id": next_id, "cleared": cleared_by_kind.duplicate(),
 		"matches": matches_made, "letters": letters_collected.duplicate(), "seals": seals_broken,
 		"specials": specials_made, "rng_state": rng.state, "rise_next_refill": rise_next_refill,
+		"lucky_queue": lucky_queue,
 		"wisp_priorities": wisp_priorities.duplicate(), "wisp_rune_path": wisp_rune_path.duplicate(),
 	}
 
@@ -1026,5 +1028,6 @@ func load_state(s: Dictionary) -> void:
 	specials_made = s.specials
 	rng.state = s.rng_state
 	rise_next_refill = s.get("rise_next_refill", false)
+	lucky_queue = s.get("lucky_queue", 0)
 	wisp_priorities.assign(s.get("wisp_priorities", []))
 	wisp_rune_path.assign(s.get("wisp_rune_path", []))

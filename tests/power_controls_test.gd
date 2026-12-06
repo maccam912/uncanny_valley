@@ -17,7 +17,7 @@ func run() -> void:
 	board = level.board_view
 	var initial_marks: Dictionary = board.goal_marks.duplicate()
 	check(not initial_marks.is_empty(), "active rune is drawn at level start")
-	var cell := Vector2i(2, 3)
+	var cell := Vector2i(1, 3)
 	var neighbor := cell + Vector2i.RIGHT
 	# Start with two ordinary unlocked cells, then install their power-ups.
 	level.session.board.set_tile(cell, Board.CANDLE, Board.Special.WISP)

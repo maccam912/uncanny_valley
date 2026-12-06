@@ -57,6 +57,7 @@ func defaults() -> Dictionary:
 		},
 		"ending": "",
 		"endings_seen": [],
+		"out_epilogue_pending": false,
 		"postgame_round": 1,
 		"postgame_stars": {},
 		"postgame_best_score": 0,
@@ -81,8 +82,6 @@ func defaults() -> Dictionary:
 		"awareness_next_at": 0.0,  # Earliest play_seconds at which Nibs can notice another habit.
 		"last_played": 0,
 		"best_score": 0,
-		"finale_board": 0,
-		"finale_seals": 0,
 		"nibs_sulk": 0,
 		"wardens": 0,
 	}
@@ -110,7 +109,7 @@ func _restore(parsed: Dictionary) -> void:
 		else:
 			data[k] = parsed[k]
 	# JSON brings numbers back as floats.
-	for k in ["unlocked", "coins", "lives", "piggy", "consent", "match_total", "login_day", "offering_day", "finale_board", "finale_seals", "precracked_level", "pact_tiers", "event_hours_off"]:
+	for k in ["unlocked", "coins", "lives", "piggy", "consent", "match_total", "login_day", "offering_day", "precracked_level", "pact_tiers", "event_hours_off"]:
 		data[k] = int(data[k])
 
 	data.challenge_rating = clampi(int(data.challenge_rating), -4, 6)
@@ -195,6 +194,22 @@ func seals_left() -> int:
 	if data.ending in ["sealed", "never"]:
 		return Levels.COUNT
 	return Levels.COUNT - cleared_count() - int(int(data.precracked_level) > 0)
+
+
+func release_pending() -> bool:
+	return data.ending == "" and is_cleared(Levels.COUNT) and seals_left() == 0
+
+
+func release_demon() -> void:
+	if not release_pending():
+		return
+	data.ending = "out"
+	data.out_epilogue_pending = true
+	if not data.endings_seen.has("out"):
+		data.endings_seen.append("out")
+	if data.notify_allowed:
+		data.out_note_due = int(Time.get_unix_time_from_system()) + 14 * 86400
+	save_game()
 
 
 func can_precrack() -> bool:

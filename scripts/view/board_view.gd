@@ -7,6 +7,7 @@ signal swap_requested(a: Vector2i, b: Vector2i)
 signal touched(cell_pos: Vector2i)
 signal step_played(step: Dictionary)
 signal tile_landed
+signal eye_refill_landed
 
 const S := Board.Special
 # Frame border in source pixels (left, right, top, bottom), measured from the art.
@@ -28,7 +29,6 @@ var fx: Fx
 var overlay: Node2D
 var rug: TextureRect
 var frame: NinePatchRect
-var shadow_over: TextureRect
 var busy := false
 var input_enabled := true
 var selected := Vector2i(-1, -1)
@@ -38,12 +38,10 @@ var press_pos := Vector2.ZERO
 var pressing := false
 var finger := Vector2.INF
 var track_eyes := false
-var upside_down := false
 var _shake := 0.0
 var _shake_offset := Vector2.ZERO
 var _hint_nodes: Array = []
 var _hint_tween: Tween
-var _hand_shadow := 0.0
 
 
 func setup(p_board: Board, p_world: int, n: int, p_cell: float) -> void:
@@ -98,15 +96,6 @@ func setup(p_board: Board, p_world: int, n: int, p_cell: float) -> void:
 	add_child(clip)
 	tile_layer = Node2D.new()
 	clip.add_child(tile_layer)
-
-	shadow_over = TextureRect.new()
-	shadow_over.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	shadow_over.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	shadow_over.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	shadow_over.modulate = Color(0, 0, 0, 0)
-	shadow_over.size = Vector2(cols * cell, rows * cell) * 1.3
-	shadow_over.position = -Vector2(cols * cell, rows * cell) * 0.15
-	add_child(shadow_over)
 
 	fx = Fx.new()
 	add_child(fx)
@@ -181,7 +170,7 @@ func view_at(p: Vector2i) -> TileView:
 func _gui_input(e: InputEvent) -> void:
 	if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
 		if e.pressed:
-			var p := cell_at(_unflip(e.position))
+			var p := cell_at(e.position)
 			touched.emit(p)
 			finger = get_global_mouse_position()
 			if not input_enabled or busy or p.x < 0:
@@ -199,7 +188,7 @@ func _gui_input(e: InputEvent) -> void:
 			pressing = false
 			var p := press_cell
 			press_cell = Vector2i(-1, -1)
-			if not input_enabled or busy or p != cell_at(_unflip(e.position)):
+			if not input_enabled or busy or p != cell_at(e.position):
 				_deselect()
 				return
 			var tile := view_at(p)
@@ -216,8 +205,6 @@ func _gui_input(e: InputEvent) -> void:
 		finger = get_global_mouse_position()
 		if pressing and press_cell.x >= 0 and input_enabled and not busy:
 			var d: Vector2 = e.position - press_pos
-			if upside_down:
-				d = -d
 			if d.length() > cell * 0.32:
 				var dir := Vector2i(signi(int(d.x)), 0) if absf(d.x) > absf(d.y) else Vector2i(0, signi(int(d.y)))
 				var a := press_cell
@@ -225,12 +212,6 @@ func _gui_input(e: InputEvent) -> void:
 				pressing = false
 				_deselect()
 				swap_requested.emit(a, a + dir)
-
-
-func _unflip(p: Vector2) -> Vector2:
-	if upside_down:
-		return size - p
-	return p
 
 
 func _adjacent(a: Vector2i, b: Vector2i) -> bool:
@@ -593,24 +574,44 @@ func _gravity(step: Dictionary) -> void:
 		var delay: float = 0.012 * f.to.x
 		_drop(v, center(f.to), dur, delay)
 		longest = maxf(longest, dur + delay)
-	for s in step.spawns:
+	var eye_refill: bool = step.get("eye_refill", false)
+	# Single-file timing makes the copies countable. Even a full-board clear
+	# completes its last landing within a second of the first.
+	var stagger := minf(0.16, 0.88 / maxi(1, step.spawns.size() - 1))
+	for i in step.spawns.size():
+		var s: Dictionary = step.spawns[i]
 		var v := _make_view(s, s.pos)
 		v.position = center(s.from)
 		var dist: float = absf(s.pos.y - s.from.y)
 		var dur := 0.1 + 0.045 * dist
 		var delay: float = 0.012 * s.pos.x + 0.03
-		_drop(v, center(s.pos), dur, delay)
+		if eye_refill:
+			dur = clampf(dur, 0.28, 0.45)
+			delay = 0.45 - dur + stagger * i
+			if world >= 3:
+				v.blink = 2.0
+		_drop(v, center(s.pos), dur, delay, eye_refill)
 		longest = maxf(longest, dur + delay)
 	if longest > 0.0:
 		await get_tree().create_timer(longest + 0.05, false).timeout
+	if eye_refill:
+		if world >= 3:
+			for s in step.spawns:
+				var v: TileView = views[s.id]
+				v.blink = 0.085  # All the new lids lift on the same beat.
+				v.queue_redraw()
+		eye_refill_landed.emit()
+		await get_tree().create_timer(0.28, false).timeout
 
 
-func _drop(v: TileView, to: Vector2, dur: float, delay: float) -> void:
+func _drop(v: TileView, to: Vector2, dur: float, delay: float, eye_drop := false) -> void:
 	var tw := v.create_tween()
 	tw.tween_interval(delay)
 	tw.tween_property(v, "position", to, dur).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	tw.tween_callback(func():
-		tile_landed.emit())
+		tile_landed.emit()
+		if eye_drop:
+			fx.ring(to, cell * 0.36, cell * 0.51, 0.56, UI.MINT, cell * 0.06))
 	# Squash on landing, then settle.
 	tw.tween_property(v, "scale", Vector2(1.12, 0.86), 0.06)
 	tw.tween_property(v, "scale", Vector2(0.96, 1.05), 0.07)
@@ -707,7 +708,8 @@ func show_phantom_hint(stage: int, thumb_local := Vector2.ZERO) -> void:
 	var start := center(from_cell)
 	var target := start + Vector2(cell, 0)
 	if stage == 2:
-		target.x = get_viewport_rect().size.x - global_position.x - cell * 0.3
+		var to_local := get_global_transform_with_canvas().affine_inverse()
+		target.x = (to_local * get_viewport_rect().end).x - cell * 0.3
 	elif stage >= 3:
 		target = thumb_local
 	_hint_arrow(start, target)
@@ -771,20 +773,12 @@ func flash_missing_texture() -> void:
 	v.flash_missing(0.07)
 
 
-func wrong_shadows(seconds: float, stage: int) -> void:
-	## Tiles cast shadows from a light that isn't in the scene. Later, a hand. Then a head.
+func wrong_shadows(seconds: float) -> void:
+	## Tiles cast shadows from a light that isn't in the scene.
 	var dir := Vector2(-1.0, -1.3)
 	for v in views.values():
 		v.shadow_dir = dir
 		v.queue_redraw()
-	if stage >= 2:
-		shadow_over.texture = Art.tex("effects/shadows/hand" if stage == 2 else "effects/shadows/head")
-		shadow_over.position = Vector2(-cols * cell * 0.15, rows * cell * 0.35)
-		var tw := create_tween()
-		tw.tween_property(shadow_over, "modulate", Color(0, 0, 0, 0.32), 0.8)
-		tw.parallel().tween_property(shadow_over, "position:y", -rows * cell * 0.1, seconds * 0.6).set_trans(Tween.TRANS_SINE)
-		tw.tween_interval(seconds * 0.3)
-		tw.tween_property(shadow_over, "modulate", Color(0, 0, 0, 0), 0.6)
 	await get_tree().create_timer(seconds, false).timeout
 	for v in views.values():
 		if is_instance_valid(v):
@@ -869,7 +863,7 @@ func play_shuffle(info: Dictionary) -> void:
 
 
 func sync_from_board() -> void:
-	## Hard resync (used after debug jumps and the finale's rewrites).
+	## Rebuild the visible tiles from the current board.
 	for v in views.values():
 		v.queue_free()
 	views.clear()

@@ -6,6 +6,7 @@ const UNMATCHED := ["########", "########", "########", "########", "########", 
 
 func run() -> void:
 	initial_fill()
+	ninth_column_follows_the_floor()
 	three_match()
 	four_makes_lantern()
 	five_makes_orb()
@@ -30,12 +31,30 @@ func run() -> void:
 
 func initial_fill() -> void:
 	for mask_name in Levels.MASKS.keys():
+		var height: int = Levels.MASKS[mask_name].size()
 		for s in 8:
-			var b := Board.new(8, 8, s * 17 + 3, Levels.mask_rows(mask_name))
+			var b := Board.new(8, height, s * 17 + 3, Levels.mask_rows(mask_name))
 			b.fill_initial()
 			check(b.find_matches().is_empty(), "%s seed %d starts without matches" % [mask_name, s])
 			check(not b.find_moves().is_empty(), "%s seed %d starts with a move" % [mask_name, s])
 			check(invariants(b) == "", "%s seed %d fills every cell: %s" % [mask_name, s, invariants(b)])
+
+
+func ninth_column_follows_the_floor() -> void:
+	for n in range(38, Levels.COUNT + 1):
+		var def := Levels.get_level(n)
+		var b := LevelSession.new(def, 0, 1).board
+		var height: int = Levels.MASKS[def.mask].size()
+		check(b.height == height, "L%d plays the whole authored silhouette" % n)
+		var attached := false
+		for y in height:
+			var tile := b.tile_at(Vector2i(8, y))
+			if y >= height - (n - 37):
+				check(tile != null and tile.real, "L%d grows real tiles from the bottom" % n)
+				attached = attached or b.active(Vector2i(7, y))
+			else:
+				check(tile == null, "L%d has unrevealed rows above the new tiles" % n)
+		check(attached, "L%d has a playable crossing into the ninth column" % n)
 
 
 func three_match() -> void:

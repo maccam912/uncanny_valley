@@ -29,13 +29,13 @@ const HOP_KEYS := [
 	[0.70, 1.00],
 ]
 const HOP_HEIGHT := 36.0
-var flat := false  # Finale: snaps back to the W1 sticker when you're winning
 var fixed_portrait: Texture2D
 var bubble: PanelContainer
 var bubble_label: Label
 var _bubble_tween: Tween
 var _laying_out_bubble := false
 var bubble_side := 1  # 1 = bubble to the right of Nibs
+var center_bubble_beside_face := false
 var anger := 0.0  # 1 while its temper shows through; snaps back to 0
 var _anger_until := 0.0
 var _calm_style: StyleBoxFlat
@@ -77,6 +77,7 @@ func _ready() -> void:
 	bubble.modulate.a = 0.0
 	bubble.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(bubble)
+	resized.connect(_place_bubble)
 
 
 func set_world(w: int) -> void:
@@ -107,7 +108,7 @@ func _process(delta: float) -> void:
 
 
 func _draw() -> void:
-	var w := 1 if flat else world
+	var w := world
 	var box := Vector2(size.x, size.y)
 	var tex_size := Vector2(576, 544)
 	var s := minf(box.x / tex_size.x, box.y / tex_size.y)
@@ -146,8 +147,8 @@ func _draw() -> void:
 			if body != null:
 				draw_texture_rect(body, r, false)
 				# Its eyes follow your finger across the board.
-				var center := global_position + origin + r.get_center() * s
-				var look := (finger - (global_position + pivot - Vector2(0, draw_size.y * 0.55))).normalized()
+				var eyes := global_position + pivot - Vector2(0, draw_size.y * 0.55)
+				var look := eyes.direction_to(finger) if finger.is_finite() else Vector2.ZERO
 				var off := look * draw_size.x * 0.018
 				for side in ["left", "right"]:
 					var pupil := Art.tex("characters/nibs/world_02_plush/layers/pupil_viewer_" + side)
@@ -310,6 +311,13 @@ func is_speaking() -> bool:
 	return _laying_out_bubble or (bubble != null and bubble.modulate.a > 0.0)
 
 
+func _place_bubble() -> void:
+	var x := size.x * 0.82 if bubble_side > 0 else size.x * 0.18 - bubble.size.x
+	var y := (size.y - bubble.size.y) / 2.0 if center_bubble_beside_face else size.y * 0.02 - bubble.size.y * 0.35
+	bubble.position = Vector2(x, y)
+	bubble.pivot_offset = Vector2(0 if bubble_side > 0 else bubble.size.x, bubble.size.y)
+
+
 func say(text: String, seconds := 3.2, voice := true) -> void:
 	if text == "" or fixed_portrait != null:
 		return
@@ -321,18 +329,14 @@ func say(text: String, seconds := 3.2, voice := true) -> void:
 	await get_tree().process_frame
 	_laying_out_bubble = false
 	bubble.reset_size()
-	if bubble_side > 0:
-		bubble.position = Vector2(size.x * 0.82, size.y * 0.02 - bubble.size.y * 0.35)
-	else:
-		bubble.position = Vector2(-bubble.size.x + size.x * 0.18, size.y * 0.02 - bubble.size.y * 0.35)
-	bubble.pivot_offset = Vector2(0 if bubble_side > 0 else bubble.size.x, bubble.size.y)
+	_place_bubble()
 	if _bubble_tween and _bubble_tween.is_valid():
 		_bubble_tween.kill()
 	bubble.modulate.a = 1.0
 	bubble.scale = Vector2(0.6, 0.6)
 	_talk_until = Time.get_ticks_msec() / 1000.0 + minf(2.0, text.length() * 0.04)
 	if voice:
-		Sfx.babble(world if not flat else 1)
+		Sfx.babble(world)
 	var dur := clampf(text.length() * 0.028, 0.25, 1.6)
 	_bubble_tween = create_tween()
 	_bubble_tween.tween_property(bubble, "scale", Vector2.ONE, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
@@ -367,10 +371,7 @@ func snap(text: String, seconds := 1.3) -> void:
 	await get_tree().process_frame
 	_laying_out_bubble = false
 	bubble.reset_size()
-	if bubble_side > 0:
-		bubble.position = Vector2(size.x * 0.82, size.y * 0.02 - bubble.size.y * 0.35)
-	else:
-		bubble.position = Vector2(-bubble.size.x + size.x * 0.18, size.y * 0.02 - bubble.size.y * 0.35)
+	_place_bubble()
 	bubble.modulate.a = 1.0
 	bubble.scale = Vector2(1.12, 1.12)
 	_bubble_tween = create_tween()
