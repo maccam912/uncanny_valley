@@ -43,6 +43,10 @@ sensors/enable_gravity=true
 pointing/emulate_touch_from_mouse=false
 pointing/emulate_mouse_from_touch=true
 
+[playtest]
+
+skip_startup_notices=true
+
 [rendering]
 
 renderer/rendering_method="gl_compatibility"

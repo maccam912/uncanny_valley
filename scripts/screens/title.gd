@@ -6,6 +6,7 @@ var _tap: Label
 var _t := 0.0
 var _nibs_blink := 4.0
 var _bob: Control
+var _reduce_flashing: CheckButton
 
 
 func _ready() -> void:
@@ -34,6 +35,13 @@ func _ready() -> void:
 	_tap.offset_top = -230
 	_tap.offset_bottom = -150
 	add_child(_tap)
+	if (ProjectSettings.get_setting("playtest/skip_startup_notices", false) and ending == ""
+			and not Save.data.warning_seen and not Save.beat_seen("first_title_play")):
+		_reduce_flashing = UI.reduce_flashing_switch()
+		_reduce_flashing.custom_minimum_size = Vector2(352, 84)
+		add_child(_reduce_flashing)
+		_reduce_flashing.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM, Control.PRESET_MODE_MINSIZE)
+		_reduce_flashing.position.y -= 56
 	if ending == "never":
 		var line := UI.label("You never once let me in.", 30, UI.CREAM, UI.WET_BLACK, 10)
 		line.anchor_left = 0.0
@@ -45,7 +53,7 @@ func _ready() -> void:
 		add_child(line)
 	var gear := UI.icon_button("ui/controls/settings", 84)
 	gear.position = UI.safe_rect(get_viewport()).position + Vector2(24, 24)
-	gear.pressed.connect(func(): App.app.open_popup(SettingsPopup.new()))
+	gear.pressed.connect(_open_settings)
 	add_child(gear)
 	var ver := UI.label(_version(), 18, Color(1, 1, 1, 0.6), UI.PLUM, 0)
 	ver.anchor_left = 1.0
@@ -69,6 +77,14 @@ func _ready() -> void:
 		App.app.toast("A postcard\nIt looks smaller from out here. — Nibs", UI.CREAM, 4.0, 0.56)
 
 
+func _open_settings() -> void:
+	var settings := SettingsPopup.new()
+	App.app.open_popup(settings)
+	await settings.closed
+	if _reduce_flashing != null:
+		_reduce_flashing.set_pressed_no_signal(bool(Save.setting("reduce_flash")))
+
+
 func _version() -> String:
 	var v: String = ProjectSettings.get_setting("application/config/version", "")
 	return "v" + v if v != "" else ""
@@ -85,6 +101,8 @@ func _gui_input(e: InputEvent) -> void:
 	if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
 		if e.position.y < 120 and e.position.x < 130:
 			return
+		if _reduce_flashing != null:
+			Save.mark_beat("first_title_play")
 		Sfx.play("level_start", 1.0, -6.0)
 		App.app.go("map")
 

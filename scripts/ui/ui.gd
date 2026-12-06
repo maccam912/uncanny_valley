@@ -184,6 +184,14 @@ static func button(text: String, kind := "primary", width := 360) -> Button:
 	return b
 
 
+static func reduce_flashing_switch() -> CheckButton:
+	var toggle := CheckButton.new()
+	toggle.text = "Reduce flashing"
+	toggle.button_pressed = bool(Save.setting("reduce_flash"))
+	toggle.toggled.connect(func(on: bool): Save.set_setting("reduce_flash", on))
+	return toggle
+
+
 static func icon_button(tex_path: String, size := 96.0) -> TextureButton:
 	var b := TextureButton.new()
 	b.texture_normal = Art.tex(tex_path)

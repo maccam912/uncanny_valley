@@ -39,7 +39,7 @@ func build() -> void:
 		reset.pressed.connect(func():
 			Save.reset_all()
 			finish(null)
-			App.app.go("warning"))
+			App.app.go(App.app.startup_screen()))
 		box.add_child(reset)
 
 

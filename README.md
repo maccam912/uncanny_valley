@@ -19,6 +19,8 @@ godot --path .                 # play on desktop
 python3 tools/run_tests.py     # rules, balance and boot checks (headless)
 ```
 
+Playtest builds open on the splash and title. Players can turn on **Reduce flashing** before tapping to play or change it later in Settings. Set `playtest/skip_startup_notices` to `false` in `project.godot` to restore the first-launch content warning and terms.
+
 To beat the current board instantly while playtesting, wait until it accepts moves,
 open the pause menu, and tap or click **Paused** five times. This works in exported
 builds too. It saves a normal clear and plays the level’s ending, skips Hex Rush,

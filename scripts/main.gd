@@ -114,10 +114,15 @@ func _first_screen() -> String:
 		return "level"
 	if args.has("screen"):
 		return args.screen
-	if not bool(Save.data.warning_seen):
-		return "warning"
-	if not bool(Save.data.terms_accepted):
-		return "terms"
+	return startup_screen()
+
+
+func startup_screen() -> String:
+	if not ProjectSettings.get_setting("playtest/skip_startup_notices", false):
+		if not Save.data.warning_seen:
+			return "warning"
+		if not Save.data.terms_accepted:
+			return "terms"
 	if Save.release_pending() or Save.data.out_epilogue_pending:
 		return "ending"
 	if Save.data.ending != "":
