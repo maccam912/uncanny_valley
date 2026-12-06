@@ -178,6 +178,44 @@ func ensure_moves() -> Dictionary:
 	return {}
 
 
+func takeover_move() -> Dictionary:
+	## Nibs uses the same legal moves and goal rules as the player. Trying
+	## them on a separate board keeps the visible tiles and their RNG intact.
+	var moves := board.find_moves()
+	if moves.size() < 2:
+		return {} if moves.is_empty() else moves[0]
+	var probe := LevelSession.new(def, 0, board.width - 8)
+	probe.board.eye_bias = board.eye_bias
+	probe.board.hand_mode = board.hand_mode
+	probe.board.hand_wild = board.hand_wild
+	var before := _save()
+	var best: Dictionary = moves[0]
+	var best_gain := -1.0
+	var best_distance := INF
+	var marks := goal_marks()
+	for move in moves:
+		probe._load(before)
+		probe.board.lucky_queue = board.lucky_queue
+		probe.board.pending_letters.assign(board.pending_letters)
+		var result := probe.board.swap(move.a, move.b)
+		probe.apply_bonus_steps(result)
+		var gain := 0.0
+		for goal in def.goals:
+			var remaining := Levels.goal_target(goal) - goal_value(goal)
+			if remaining > 0:
+				gain += minf(1.0, float(probe.goal_value(goal) - goal_value(goal)) / remaining)
+		var distance := INF
+		for cell: Vector2i in marks:
+			distance = minf(distance, minf(cell.distance_squared_to(move.a), cell.distance_squared_to(move.b)))
+		if gain > best_gain or (gain == best_gain and distance < best_distance):
+			best = move
+			best_gain = gain
+			best_distance = distance
+		if probe.goals_met():
+			break
+	return best
+
+
 func bonus_round() -> Array:
 	## Leftover moves become lanterns that go off one by one: the "Hex Rush".
 	var results := []

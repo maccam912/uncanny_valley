@@ -47,6 +47,8 @@ func defaults() -> Dictionary:
 		"wheel_spins": 0,
 		"win_streak": 0,
 		"loss_streak": 0,
+		"challenge_rating": 0,
+		"challenge_failures": {},
 		"quits": 0,
 		"left_mid_level": false,
 		"settings": {
@@ -71,6 +73,8 @@ func defaults() -> Dictionary:
 		"shares": 0,
 		"event_hours_off": 0,
 		"beats_seen": [],
+		"seen_tips": {},  # Tips already shown in each world's current cycle.
+		"recent_tips": [],
 		"crash_done": false,
 		"sessions": 0,
 		"play_seconds": 0.0,
@@ -107,6 +111,10 @@ func _restore(parsed: Dictionary) -> void:
 	# JSON brings numbers back as floats.
 	for k in ["unlocked", "coins", "lives", "piggy", "consent", "match_total", "login_day", "offering_day", "finale_board", "finale_seals", "precracked_level", "pact_tiers", "event_hours_off"]:
 		data[k] = int(data[k])
+
+	data.challenge_rating = clampi(int(data.challenge_rating), -4, 6)
+	if typeof(data.challenge_failures) != TYPE_DICTIONARY:
+		data.challenge_failures = {}
 
 	# Old banks subtracted a lifetime total. Attribute at most one outstanding
 	# crack to the current board; keep all earned coins and invitations.
@@ -206,6 +214,39 @@ func stars_for(n: int) -> int:
 	return int(data.stars.get(str(n), 0))
 
 
+func _at_frontier(n: int) -> bool:
+	return n >= 1 and n <= 50 and n != 34 and data.ending == "" and n == int(data.unlocked) and not is_cleared(n)
+
+
+func frontier_losses(n: int) -> int:
+	var failed: Dictionary = data.challenge_failures
+	if _at_frontier(n) and int(failed.get("level", 0)) == n:
+		return clampi(int(failed.get("count", 0)), 0, 4)
+	return 0
+
+
+func _move_adjustment(n: int) -> int:
+	if not _at_frontier(n):
+		return 0
+	var retries := frontier_losses(n)
+	if retries > 0:
+		return clampi(int(data.challenge_failures.get("extra_moves", retries * 3)), 0, 12)
+	var rating := int(data.challenge_rating)
+	if rating <= -2:
+		return 4 if rating == -4 else 2
+	if n >= 4 and rating >= 3:
+		return -3 if rating >= 5 and n >= 8 else -1
+	return 0
+
+
+func campaign_level(n: int) -> Dictionary:
+	# Both the preview and the attempt use this snapshot. Once started, its
+	# goals, move budget and tile draw stay fixed as the player performs.
+	var def := Levels.get_level(n)
+	def.moves += _move_adjustment(n)
+	return def
+
+
 func record_postgame_win(round_number: int, stars: int, score: int) -> void:
 	var best_stars := int(data.postgame_stars.get(str(round_number), 0))
 	data.postgame_stars[str(round_number)] = maxi(best_stars, stars)
@@ -214,7 +255,21 @@ func record_postgame_win(round_number: int, stars: int, score: int) -> void:
 	save_game()
 
 
-func record_win(n: int, stars: int, score: int) -> void:
+func record_win(n: int, stars: int, score: int, remaining := -1, budget := 0) -> void:
+	if _at_frontier(n):
+		# Only a first clear without extra moves, a booster or retry help can
+		# increase pressure. Measure spare moves before the victory bonus.
+		if budget > 0 and remaining >= 0 and frontier_losses(n) == 0:
+			var spare := float(remaining) / budget
+			var change := 0
+			if spare >= 0.45:
+				change = 2
+			elif spare >= 0.25:
+				change = 1
+			elif spare <= 0.12:
+				change = -1
+			data.challenge_rating = clampi(int(data.challenge_rating) + change, -4, 6)
+		data.challenge_failures = {}
 	if int(data.precracked_level) == n:
 		data.precracked_level = 0
 	if not is_cleared(n):
@@ -233,6 +288,14 @@ func record_win(n: int, stars: int, score: int) -> void:
 	data.coins = int(data.coins) + 10 * stars
 	data.piggy = int(data.piggy) + 15 + 10 * stars
 	save_game()
+
+
+func record_exhaustion(n: int) -> void:
+	if _at_frontier(n):
+		var retry_moves := mini(12, maxi(0, _move_adjustment(n)) + 3)
+		data.challenge_failures = {"level": n, "count": mini(4, frontier_losses(n) + 1), "extra_moves": retry_moves}
+		data.challenge_rating = maxi(-4, int(data.challenge_rating) - 2)
+		save_game()
 
 
 func record_loss() -> void:
@@ -257,10 +320,12 @@ func grant_booster(booster: String) -> void:
 	data.boosters[booster] = booster_count(booster) + 1
 
 
-func use_booster(booster: String, board: Board) -> void:
+func use_booster(booster: String, board: Board) -> bool:
 	if data.ending == "" and booster_count(booster) > 0 and board.place_booster(booster):
 		data.boosters[booster] = booster_count(booster) - 1
 		save_game()
+		return true
+	return false
 
 
 func say_yes(feature: String) -> void:

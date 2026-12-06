@@ -26,11 +26,14 @@ Four in a line lights a Lantern. A T or L brews a Cauldron, a 2×2 square makes 
 
 The level card tells you what to work on. Some boards ask you to melt wax on specific squares, trace runes in order, make or fire power-ups, or trigger cascades.
 
+On new campaign boards, finishing with plenty of moves left gradually tightens the next move budgets. Close finishes and losses ease them. When you run out of moves, the retry button shows how many moves you get on a fresh board.
+
 ## Story playtesting (spoilers)
 
 - After taking a spin or claiming a daily reward, the next one becomes available after three **new** board clears or on the next local date. The two rewards keep their own counts. At World 3 the calendar turns into offerings. Replaying a board doesn't advance either reward.
 - A late piggy can precrack the current board, but never a world finale. The player still plays that board; its seal doesn't break twice. Level 50 should end at 10 seals and level 60 at 0.
-- On level 34, try playing with no moves. In World 6, leave a playable board alone for 24 seconds. Watch the score and moves separately: Nibs can make matches, but can't open the seal without your swap.
+- Level 34 starts at zero moves and lets you keep playing. Levels 37 and 45 have finite move budgets and can reach their worlds’ loss scenes.
+- In World 5, leave the board alone for 32 seconds and watch which swap Nibs points to. In World 6, Nibs starts after 24 seconds and can play up to three moves in a row. Repeated unsuccessful swaps bring the offer forward. Touch the board during the warning to take it back. Nibs can meet the goals, but the player opens the seal.
 - In the finale, stillness counts only while the game is in the foreground. A call or lock pauses the minute; a touch in the game starts it over. A physical flip continues to track orientation; a manual flip does not.
 
 `tests/story_pacing_test.gd` checks the seal accounting (including old saves), ritual pacing, reduced effects, refusal and orientation. `tests/finale_choice_test.gd` drives the three last-cell choices, including held touches and interrupted waits.

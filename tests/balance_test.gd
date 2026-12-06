@@ -1,6 +1,6 @@
 extends "res://tests/test_base.gd"
-## Plays every level with a casual bot to keep the curve fair: the horror
-## should come from the disguise, not from unbeatable boards.
+## Play the authored campaign across multiple seeds. Normal boards should
+## include losses; the zero-move story level and World 6 always let play continue.
 
 const SEEDS := 8
 
@@ -9,6 +9,9 @@ func run() -> void:
 	var total_wins := 0
 	var total := 0
 	var lines := []
+	var finite_wins := 0
+	var finite_attempts := 0
+	var world_six_wins := 0
 	for n in range(1, Levels.COUNT + 1):
 		var def := Levels.get_level(n)
 		var wins := 0
@@ -20,6 +23,12 @@ func run() -> void:
 				moves_used += result.moves
 		total_wins += wins
 		total += SEEDS
+		if n <= 50 and n != 34:
+			finite_wins += wins
+			finite_attempts += SEEDS
+		elif n >= 51:
+			world_six_wins += wins
+			check(wins == SEEDS, "world 6 eventually completes even beyond the move budget")
 		var goal_text := ""
 		for g in def.goals:
 			goal_text += Levels.goal_text(g) + "  "
@@ -29,11 +38,40 @@ func run() -> void:
 			check(wins >= SEEDS - 1, "level %d is a gentle opener (%d/%d)" % [n, wins, SEEDS])
 		check(n <= 3 or wins == 0 or float(moves_used) / wins >= def.moves * 0.4, "level %d is not over in a few moves" % n)
 	print("\n".join(lines))
-	print("overall %d/%d" % [total_wins, total])
+	print("overall %d/%d; finite W1–5 %d/%d; W6 %d/%d" % [total_wins, total, finite_wins, finite_attempts, world_six_wins, 10 * SEEDS])
+	check(finite_attempts - finite_wins >= 35, "finite boards give an ordinary player real occasions to fail")
+	_profile_comparison()
 
 
-static func play(def: Dictionary, s: int) -> Dictionary:
+func _profile_comparison() -> void:
+	# These seeds are separate from the sweep above. Compare the same visible
+	# boards per style; only the opening move budget changes between samples.
+	var save = root.get_node("Save")
+	var wins := {"neutral_deliberate": 0, "tight": 0, "neutral_new": 0, "retry": 0}
+	var boards := [9, 16, 19, 30, 37, 45]
+	for n in boards:
+		save.data = save.defaults()
+		save.data.unlocked = n
+		var standard: Dictionary = save.campaign_level(n)
+		save.data.challenge_rating = 6
+		var tight: Dictionary = save.campaign_level(n)
+		save.record_exhaustion(n)
+		save.record_exhaustion(n)
+		var relief: Dictionary = save.campaign_level(n)
+		for s in range(SEEDS, SEEDS * 2):
+			wins.neutral_deliberate += int(play(standard, s, "deliberate").won)
+			wins.tight += int(play(tight, s, "deliberate").won)
+			wins.neutral_new += int(play(standard, s, "new").won)
+			wins.retry += int(play(relief, s, "new").won)
+	var total := boards.size() * SEEDS
+	print("Held-out challenge boards (%d per profile): %s" % [total, wins])
+	check(wins.neutral_deliberate > wins.tight and wins.tight > total / 5, "tighter move budgets create losses for a deliberate player and leave attainable wins")
+	check(wins.retry >= wins.neutral_new + total / 6 and wins.retry >= total / 2, "retry allowances substantially help a less directed player")
+
+
+static func play(def: Dictionary, s: int, style := "casual") -> Dictionary:
 	var session := LevelSession.new(def, s * 101)
+	session.cannot_fail = def.n >= 51
 	var rng := RandomNumberGenerator.new()
 	rng.seed = s * 7 + def.n
 	var wanted := {}
@@ -52,7 +90,7 @@ static func play(def: Dictionary, s: int) -> Dictionary:
 		var best: Dictionary = moves[0]
 		var best_score := -1.0
 		for m in moves:
-			var v: float = m.value + rng.randf() * 6.0
+			var v: float = m.value + rng.randf() * (1.5 if style == "deliberate" else 6.0)
 			for k in session.board.move_kinds(m.a, m.b):
 				if session.collected[k] < int(wanted.get(k, 0)):
 					v += 6.0
@@ -64,7 +102,9 @@ static func play(def: Dictionary, s: int) -> Dictionary:
 			if v > best_score:
 				best_score = v
 				best = m
-		if rng.randf() < 0.25:
+		if style == "new" and rng.randf() < 0.65:
+			best = moves[rng.randi_range(0, moves.size() - 1)]
+		elif style == "casual" and rng.randf() < 0.25:
 			best = moves[rng.randi_range(0, mini(moves.size(), 6) - 1)]
 		session.try_swap(best.a, best.b)
 	return {"won": session.state == "won", "moves": session.moves_made}

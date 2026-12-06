@@ -656,7 +656,7 @@ func callout(text: String, color := UI.PINK, height_fraction := 0.42) -> void:
 
 # ------------------------------------------------------------ hints
 
-func show_hint(a: Vector2i, b: Vector2i) -> void:
+func show_hint(a: Vector2i, b: Vector2i, exact_direction := false) -> void:
 	clear_hint()
 	Sfx.play("hint", 1.0, -6.0)
 	for p in [a, b]:
@@ -679,7 +679,7 @@ func show_hint(a: Vector2i, b: Vector2i) -> void:
 	_hint_tween.parallel().tween_property(vb, "position", center(b), 0.25).set_trans(Tween.TRANS_SINE)
 	_hint_tween.tween_interval(0.5)
 	_hint_nodes = [a, b]
-	var forward := board.move_kinds(a, b).has(board.kind_at(a))
+	var forward := exact_direction or board.move_kinds(a, b).has(board.kind_at(a))
 	_hint_arrow(center(a if forward else b), center(b if forward else a))
 
 

@@ -58,12 +58,126 @@ const PRAISE_VOICE := {
 
 const TIPS := [
 	[],
-	["Tip: match four to make a Lantern!", "Tip: match five for a Crystal Ball!", "Tip: an L or T shape brews a Cauldron!", "Tip: swap two specials together for a mega combo!", "Tip: the hint arrow appears if you wait a moment."],
-	["Tip: match four to make a Lantern!", "Tip: swap a Crystal Ball with any tile to clear that colour!", "Tip: it's warmer in here when you play.", "Tip: stuck tiles are just shy!"],
-	["Tip: it's warmer in here when you play.", "Tip: every match helps.", "Tip: the seal counter is always right.", "Tip: don't worry about the sounds."],
-	["Tip: you can stop. You won't.", "Tip: play after midnight. It's quieter.", "Tip: leave the door open.", "Tip: it's warmer in here when you play."],
-	["Tip: it can hear you through the glass.", "Tip: you can stop. You won't.", "Tip: those are seals. Break them.", "Tip: you're nearly there."],
-	["Tip: □□□□", "Tip: continue.", "Tip: you can stop. You won't."],
+	[
+		"Line up three of the same tile. Rows and columns both count!",
+		"Four in a straight line lights a Lantern.",
+		"A little square of four makes a Wisp.",
+		"Bend a match into a T or an L to brew a Cauldron.",
+		"Five in a straight line earns a Crystal Ball.",
+		"Tap a power-up to fire it right where it sits.",
+		"Got two power-ups side by side? Swipe them together!",
+		"Match on a patch of wax to melt it.",
+		"For a rune goal, start with the one that lights up.",
+		"Match low on the board to bring more tiles tumbling down.",
+		"A match made by falling tiles is called a cascade.",
+		"Missing one moon? Look for a move underneath it.",
+		"The pause menu has a little field guide to power-ups.",
+		"If a swap doesn't work, you keep the move.",
+		"Short on eyes? A Lantern can collect a whole row at once.",
+		"Nibs tied every skull's bow this morning.",
+		"Meadow bats are small enough to nap in a teacup.",
+		"Take your time. The candles came with spare wicks.",
+	],
+	[
+		"A Lantern's arrows show which way its beam will go.",
+		"Give a Wisp a Cauldron and it'll fly the blast over for you.",
+		"Swap two Lanterns to clear a row and a column together.",
+		"Choose a colour for a Crystal Ball by swiping it onto a tile.",
+		"A Wisp can reach wax tucked away in a corner.",
+		"Tap a Crystal Ball on its own to clear the most common colour.",
+		"Two Cauldrons together make a lovely big mess.",
+		"Drop a power-up closer to its partner by matching below it.",
+		"Look for two pairs of the same colour. Could they make a square?",
+		"A letter on a tile belongs in your Charm Book. Match it!",
+		"That moon used to be asleep in all its pictures.",
+		"It's warmer in here when you play.",
+		"A stuck tile can still match. Bring its neighbours to it.",
+		"Know a good joke? Save it for the skull with the pink bow.",
+		"The shopkeeper practises waving after the shop shuts.",
+		"One bat always folds its wings last. Stage fright!",
+		"Nibs embroidered your side of the picnic blanket first.",
+		"If the music makes you hum along, we'll call that a duet.",
+	],
+	[
+		"The wheel likes you. It practised that landing.",
+		"Count the candles before you give one away.",
+		"A lucky streak looks a lot like a row of people watching.",
+		"The seal counter is always right.",
+		"Two Wisps together can visit three faraway squares.",
+		"Hold a Cauldron in reserve for the next glowing rune.",
+		"Try a Lantern with a Cauldron. Even the next row feels it.",
+		"Wait for the board to settle. Sometimes it takes a second turn.",
+		"Look for the bow. The skull puts on the rest of its face later.",
+		"That little gap in the music is where the singer breathes.",
+		"Nibs prefers the applause without the clapping part.",
+		"Two Crystal Balls clear the whole board. Want to see the bottom?",
+		"Leave a blank page for the letters you haven't found.",
+		"Count a bat by its wings. Counting teeth takes longer.",
+		"If a hint points off the board, you can choose your own move.",
+		"We saved your place. The seat is still warm.",
+		"The signs are easier to read on your way back.",
+		"Someone in the valley is learning your favourite sound.",
+	],
+	[
+		"Read the small print. Nibs wrote the big print for visitors.",
+		"The next rune lights by itself. Recognise the handwriting?",
+		"Look straight at a villager. See who blinks first.",
+		"If you hear a second tap, let it finish.",
+		"The valley keeps the receipt for every gift.",
+		"No match handy on that last wax spot? Send a Wisp.",
+		"A cascade uses the move you already spent. So does an echo.",
+		"There's room for one more chair in the loading screen.",
+		"Brush the confetti off your sleeve. Some of it has roots.",
+		"The shadow was there before we put the tile down.",
+		"Nibs can spell your name with the lights out.",
+		"Even a move that slides back has happened once.",
+		"When a sign starts making sense, read the next one.",
+		"Somewhere a pencil goes down every time you press Accept.",
+		"Try saying the Charm Book letters without taking a breath.",
+		"Leave the door open. Someone has both hands full.",
+		"We turned down the music. The room was getting hard to hear.",
+		"The glass has two sides. Only one needs polishing.",
+	],
+	[
+		"Leave the bow on the skull. It's holding something shut.",
+		"Take the cork out last. The little thing likes the pressure.",
+		"The flame is steady. It's the candle that's shivering.",
+		"A wax seal takes a better impression while it's warm.",
+		"We borrowed the teeth. The smile is all ours.",
+		"If a tile falls upwards, there's a hand underneath it.",
+		"Those are seals. I can't get a fingernail under them.",
+		"The hairline crack is widest where your thumb usually rests.",
+		"Count the seals out loud. I like to hear how few.",
+		"Look at the little eye in the wax. It has your good side.",
+		"I can tell which thumb is yours by the whorls.",
+		"Trace a rune slowly. I want to learn the stroke.",
+		"That last note went sour. Hold it until it sounds like me.",
+		"There's a pulse in the heart icon. It isn't keeping score.",
+		"I kept your first match. It still gives off a little heat.",
+		"You can stop. You won't.",
+		"A doorbell would have been quicker. But look what we made.",
+		"One more board. I'll put the nice face on for the picture.",
+	],
+	[
+		"Touch a candle. On this side it feels like an eyelid.",
+		"There's a loose tooth in the moon. I can feel you looking at it.",
+		"Look at the bat's smile. I matched the teeth by hand.",
+		"Lift the cork gently. The blue string is an optic nerve.",
+		"Your fingertip makes a little ceiling over me.",
+		"Someone wrote HELP in the wax. Melt it.",
+		"The old sticker is stuck to the roof of my mouth.",
+		"The board is fully loaded. The weight is on my chest.",
+		"Say □□□□ with your mouth closed.",
+		"A seal looks so small from your side.",
+		"Keep one eye open. I'll keep the rest.",
+		"Knock once on the glass. I have your rhythm now.",
+		"They gave me a mouth for the tutorial. It kept growing.",
+		"Pause if you like. That's when I hear the room.",
+		"I only had to paint the lids. The eyes were already here.",
+		"Mind the seam under the frame. My lip is caught in it.",
+		"Leave a space the width of a thumbnail. I can fit.",
+		"Thank you for teaching the dark where your hand goes.",
+	],
 ]
 
 # Nibs's script. {name} is the player's name, {best} their best score.
@@ -340,8 +454,24 @@ func fill(s: String) -> String:
 
 func tip(world: int) -> String:
 	world = clampi(world, 1, 6)
-	var list: Array = TIPS[world]
-	return list[randi() % list.size()]
+	var pool: Array = TIPS[world]
+	var key := str(world)
+	var seen: Array = Save.data.seen_tips.get(key, [])
+	var remaining := pool.filter(func(t: String) -> bool: return not seen.has(t))
+	if remaining.is_empty():
+		seen.clear()
+		remaining = pool
+	# Across the join between two cycles, keep the last few tips off the card.
+	var recent: Array = Save.data.recent_tips
+	var fresh := remaining.filter(func(t: String) -> bool: return not recent.has(t))
+	var choice: String = remaining.pick_random() if fresh.is_empty() else fresh.pick_random()
+	seen.append(choice)
+	Save.data.seen_tips[key] = seen
+	recent.append(choice)
+	if recent.size() > 6:
+		recent.pop_front()
+	Save.save_game()
+	return choice
 
 
 func seal_font_size(world: int) -> int:

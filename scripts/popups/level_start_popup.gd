@@ -9,7 +9,7 @@ var booster := ""
 
 func build() -> void:
 	width = 600
-	var def := Levels.get_level(n) if ending == "" else Levels.postgame_level(n, ending)
+	var def := Save.campaign_level(n) if ending == "" else Levels.postgame_level(n, ending)
 	title("Level " + Levels.label(n) if ending == "" else Levels.postgame_title(ending, n), 54)
 	var sub := UI.label(Levels.WORLD_NAMES[def.world - 1], 24, UI.LILAC, UI.PLUM, 6)
 	box.add_child(sub)

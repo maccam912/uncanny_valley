@@ -34,6 +34,7 @@ var _ambient_clock := 0.0
 var _plan := {}
 var _phantom_count := 0
 var _extra_moves_used := false
+var _booster_used := false
 var _letters_this_level: Array = []
 var _self_cascade_running := false
 var _cover_pending := false
@@ -43,6 +44,13 @@ var _attempt := 0
 var _away_since := -1.0
 var _temper_shown := false
 var _refusals := 0
+var _takeover_played := false
+var _takeover_move := {}
+var _takeover_delay := 0.0
+var _takeover_followup := false
+var _takeover_animating := false
+var _paused_for_takeover := false
+var _invalid_swaps := 0
 var _praise_voiced := false
 
 
@@ -51,7 +59,7 @@ func _ready() -> void:
 	_attempt = int(params.get("attempt", 0))
 	if Save.data.ending == "":
 		n = int(params.get("n", 1))
-		def = Levels.get_level(n)
+		def = Save.campaign_level(n)
 		board_title = "Level " + Levels.label(n)
 	else:
 		round_number = clampi(int(params.get("round", Save.data.postgame_round)), 1, int(Save.data.postgame_round))
@@ -61,7 +69,7 @@ func _ready() -> void:
 	_plan = _make_plan()
 	var extra := 1 if _plan.ninth_column else 0
 	session = LevelSession.new(def, _attempt * 977 + int(Save.data.sessions) * 13, extra)
-	Save.use_booster(str(params.get("booster", "")), session.board)
+	_booster_used = Save.use_booster(str(params.get("booster", "")), session.board)
 	_apply_plan()
 	Director.begin_level(n)
 	Sfx.world_pitch = Director.chime_pitch(n)
@@ -72,6 +80,8 @@ func _ready() -> void:
 func _make_plan() -> Dictionary:
 	var clean := Director.is_clean_level(n)
 	var w := world
+	# Give the Hollow and Stitchwood loss scenes a board that can always reach them.
+	var can_overdraw := Director.unlocked("negative_moves", n) and not clean and n not in [37, 45]
 	var p := {
 		"ninth_column": Levels.ninth_column_rows(n) > 0 and Director.unlocked("ninth_column", n),
 		"charm": Levels.charm_letter_for(n) if Director.unlocked("charm_letters", n) else "",
@@ -79,7 +89,7 @@ func _make_plan() -> Dictionary:
 		"lucky": Director.unlocked("lucky_streak", n) and (n == 7 or (not clean and randf() < 0.35)),
 		"hand": Director.unlocked("hand", n),
 		"hand_wild": 0.0 if n < 45 else (0.25 if w == 5 else 0.5),
-		"negative": Director.unlocked("negative_moves", n) and not clean and (w >= 6 or randf() < 0.5 or n == 34),
+		"negative": can_overdraw and (n == 34 or w >= 6 or randf() < 0.5),
 		"cannot_fail": w >= 6 and Save.data.get("ending", "") != "out",
 		"self_cascade": Director.unlocked("self_cascade", n) and (n == Director.FIRST.self_cascade or not clean),
 		"undo": Director.unlocked("undo", n) and not clean,
@@ -287,8 +297,8 @@ func _refresh_hud(instant := false) -> void:
 		else:
 			l.text = str(remaining)
 	score_label.text = UI.number(shown_score)
-	if world == 6 and all_done and session.state == "playing":
-		score_label.text += "   ·   Your swap opens it."
+	if _takeover_played and all_done and session.state == "playing":
+		score_label.text += "   ·   Your swap opens it." if world >= 5 else "   ·   Your move!"
 	star_bar.value = shown_score
 	for i in 3:
 		var lit: bool = all_done and (i == 0 or shown_score >= def.stars[i])
@@ -416,6 +426,7 @@ func _set_music() -> void:
 
 func _on_touch() -> void:
 	idle = 0.0
+	_cancel_takeover()
 	if _hinted:
 		_hinted = false
 	if world >= 5 and randf() < 0.08 and _playing:
@@ -428,9 +439,12 @@ func _on_touch() -> void:
 func _on_swap(a: Vector2i, b: Vector2i) -> void:
 	if not _playing or board_view.busy or _self_cascade_running:
 		return
+	_cancel_takeover()
 	idle = 0.0
 	var result := session.try_swap(a, b, _plan.undo)
 	if not result.ok:
+		if result.reason in ["no_match", "stuck"]:
+			_invalid_swaps += 1
 		await board_view.play_invalid(a, b, result.reason)
 		if result.reason == "stuck":
 			nibs.say(Director.line(world, "stuck") if world >= 2 else "Hmm? That one's shy!", 2.0)
@@ -438,6 +452,7 @@ func _on_swap(a: Vector2i, b: Vector2i) -> void:
 				Sfx.voice("not_that_one")
 				Save.mark_beat("not_that_one")
 		return
+	_invalid_swaps = 0
 	_playing = false
 	board_view.input_enabled = false
 	shown_moves = session.moves_left
@@ -586,34 +601,35 @@ func _undo_roll() -> bool:
 	return Director.roll("undo", n)
 
 
-func _self_cascade(refusal := false) -> void:
-	## After a swap it steals a few waves; after refusal it can take only one.
+func _self_cascade() -> void:
+	## The early glitch recolours a tile after a player swap.
 	_self_cascade_running = true
-	# A single slip in W3-2. In later worlds it can finish the level itself.
+	# One slip at W3-2. Later worlds can steal several waves.
 	var remaining := 1 if n == Director.FIRST.self_cascade else (world - 1)
-	if refusal:
-		remaining = 1
 	while _self_cascade_running and remaining > 0:
 		remaining -= 1
 		var r := session.board.force_cascade()
 		if not r.ok:
 			break
+		_takeover_played = true
 		session.apply_bonus_steps(r)
 		await board_view.play_recolor(r.recolor)
 		for step in r.steps:
 			await board_view.play_step(step)
 		_refresh_hud()
 		if session.goals_met():
-			if refusal:
-				nibs.say("I made the matches. You have to open it.", 4.0)
-			else:
-				session.state = "won"
+			nibs.say("I helped! Your turn." if world < 5 else "I made the matches. You have to open it.", 4.0)
 			break
 		await get_tree().create_timer(0.25, false).timeout
 	_self_cascade_running = false
 
 
 func on_background() -> void:
+	_cancel_takeover()
+	idle = 0.0
+	if _takeover_animating and not get_tree().paused:
+		_paused_for_takeover = true
+		get_tree().paused = true
 	if _self_cascade_running:
 		_self_cascade_running = false
 	if not _over and round_number == 0:
@@ -625,6 +641,9 @@ func on_background() -> void:
 func on_resume() -> void:
 	## Coming back to the same board isn't leaving it. A glance at another
 	## window says nothing; a long absence gets noticed now, not next level.
+	if _paused_for_takeover:
+		_paused_for_takeover = false
+		get_tree().paused = false
 	if _away_since < 0.0 or not Save.data.get("left_mid_level", false):
 		return
 	var away := Time.get_ticks_msec() / 1000.0 - _away_since
@@ -646,6 +665,11 @@ func on_back() -> void:
 func _process(delta: float) -> void:
 	if _away_since >= 0.0 or _over or App.app.has_popup() or not (_playing or session.moves_made > 0):
 		return
+	if not _takeover_move.is_empty():
+		_takeover_delay -= delta
+		if _takeover_delay <= 0.0:
+			_play_takeover_move()
+		return
 	Director.tick(n, delta)
 	_ambient_clock += delta
 	if _ambient_clock >= 1.0:
@@ -661,17 +685,62 @@ func _process(delta: float) -> void:
 	var patience := 22.0 if world <= 2 else (18.0 if world <= 4 else 14.0)
 	if idle > patience and not _temper_shown and not board_view.busy and Director.unlocked("temper", n):
 		_temper("idle")
-	elif world == 6 and round_number == 0 and idle >= maxf(10.0, 24.0 - 4 * _refusals) and not board_view.pressing and not board_view.busy and not session.goals_met():
-		_refusal_move()
+	elif world >= 5 and round_number == 0 and _refusals < (3 if world == 6 else 1) and not board_view.pressing and not board_view.busy:
+		var wait := 32.0 if world == 5 else 24.0
+		if Save.frontier_losses(n) >= 2 or int(Save.data.challenge_rating) <= -2:
+			wait = 6.0
+		if _invalid_swaps >= 3:
+			wait = 1.0
+		if (_takeover_followup or idle >= wait) and not session.goals_met():
+			_offer_takeover()
 
 
-func _refusal_move() -> void:
+func _offer_takeover() -> void:
+	_takeover_move = session.takeover_move()
+	_takeover_followup = false
+	if _takeover_move.is_empty():
+		return
+	_invalid_swaps = 0
+	# Leave input enabled throughout the warning. A press cancels it, and a
+	# drag can go straight into the player's own move on the same tiles.
+	_takeover_delay = 2.6 if _refusals == 0 else 1.6
+	board_view.show_hint(_takeover_move.a, _takeover_move.b, true)
+	var line := "Let me. Touch a tile if you want it back."
+	if world == 6:
+		line = ["My turn. Touch a tile to stop me.", "I know which one you wanted.", "Your thumb used to go here."][_refusals]
+	nibs.say(line, _takeover_delay)
+
+
+func _cancel_takeover() -> void:
+	_takeover_followup = false
+	if not _takeover_move.is_empty():
+		_takeover_move = {}
+		board_view.clear_hint()
+		nibs.hush()
+		_hinted = false
+
+
+func _play_takeover_move() -> void:
+	var move := _takeover_move
+	_takeover_move = {}
+	var result := session.board.swap(move.a, move.b)
+	if not result.ok:
+		board_view.clear_hint()
+		idle = 0.0
+		return
+	_takeover_played = true
+	_takeover_animating = true
+	_takeover_followup = world == 6 and _refusals + 1 < 3
+	_refusals += 1
 	_playing = false
 	board_view.input_enabled = false
-	board_view.clear_hint()
-	nibs.say(["Fine. I'll do it.", "Look. It's easy.", "Move your hand."][mini(_refusals, 2)], 2.0)
-	_refusals += 1
-	await _self_cascade(true)
+	board_view._deselect()
+	session.apply_bonus_steps(result)
+	await board_view.play_swap(move.a, move.b, result)
+	_takeover_animating = false
+	if session.goals_met():
+		_takeover_followup = false
+		nibs.say("I made the matches. You have to open it.", 4.0)
 	idle = 0.0
 	_hinted = false
 	await _settle()
@@ -736,6 +805,8 @@ func _win() -> void:
 	_playing = false
 	board_view.input_enabled = false
 	board_view.clear_hint()
+	# Hex Rush spends the remaining moves after the goals have been met.
+	var remaining := session.moves_left
 	await get_tree().create_timer(0.3, false).timeout
 	if session.moves_left > 0:
 		board_view.callout("Hex Rush!", UI.GOLD)
@@ -760,6 +831,8 @@ func _win() -> void:
 	var first_clear := not Save.is_cleared(n)
 	if round_number > 0:
 		Save.record_postgame_win(round_number, stars, session.score)
+	elif remaining >= 0 and not (session.cannot_fail or _extra_moves_used or _booster_used or _takeover_played):
+		Save.record_win(n, stars, session.score, remaining, def.moves)
 	else:
 		Save.record_win(n, stars, session.score)
 	nibs.set_pose("celebrate" if world == 1 else "cheer", 3.0)
@@ -784,10 +857,14 @@ func _win() -> void:
 
 
 func _exit_tree() -> void:
+	if _paused_for_takeover:
+		get_tree().paused = false
 	Save.flush_matches()
 
 
 func _fail() -> void:
+	if round_number == 0 and not _extra_moves_used:
+		Save.record_exhaustion(n)
 	Save.flush_matches()
 	_over = true
 	_playing = false
@@ -832,6 +909,8 @@ func _fail() -> void:
 func _pause() -> void:
 	if _over or App.app.has_popup():
 		return
+	_cancel_takeover()
+	idle = 0.0
 	var p := PausePopup.new()
 	p.world = world
 	p.hand = _plan.hand

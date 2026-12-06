@@ -11,6 +11,8 @@ func run() -> void:
 	root.add_child(app)
 	await process_frame
 	await _campaign_door()
+	await _campaign_retry_budget()
+	_campaign_overdraw()
 	for ending in ["sealed", "never", "out"]:
 		await _play_round(ending)
 	save.data = save.defaults()
@@ -23,7 +25,7 @@ func run() -> void:
 	check(save.data.consent == 0 and save.data.lives == 0, "entry needs no gift or consent")
 	await _press(app.popup_root, "Play!")
 	await _until_playing()
-	await _lose_and_retry(0)
+	await _lose_and_retry(0, 1)
 	check(save.data.lives == 0 and save.data.consent == 0, "retry at zero hearts is immediate and free")
 	app.queue_free()
 	await _frames(4)
@@ -56,6 +58,59 @@ func _campaign_door() -> void:
 		if card:
 			card.close()
 			await _frames(20)
+
+
+func _campaign_retry_budget() -> void:
+	var n := 30
+	save.data = save.defaults()
+	save.data.unlocked = n
+	save.data.cleared = range(1, n)
+	save.mark_beat("door_appears")
+	app.go("map", {}, false)
+	await _frames(12)
+	await _press(app.screen, "Play 30")
+	var first := _preview_moves()
+	await _press(app.popup_root, "Play!")
+	await _until_playing()
+	check(first > 0 and app.screen.session.moves_left == first, "the first attempt starts with the advertised moves")
+	await _lose_and_retry(0, n)
+	var retry: int = app.screen.session.moves_left
+	check(retry > first and app.screen.shown_moves == retry and retry == save.campaign_level(n).moves,
+			"the retry HUD and board use the new move budget after an actual loss")
+	var rating: int = save.data.challenge_rating
+	app._on_back()
+	await _frames(30)
+	await _press(app.popup_root, "Resume")
+	app._on_back()
+	await _frames(30)
+	await _press(app.popup_root, "Quit level")
+	check(app.screen_name == "map" and save.frontier_losses(n) == 1 and save.data.challenge_rating == rating,
+			"resuming and then quitting does not count a second difficulty loss")
+	await _press(app.screen, "Play 30")
+	check(_preview_moves() == retry, "reopening the card advertises the retry budget")
+	await _press(app.popup_root, "Play!")
+	await _until_playing()
+	check(app.screen.session.moves_left == retry, "fresh entry from the map honors that budget")
+
+
+func _preview_moves() -> int:
+	for label in app.popup_root.find_children("*", "Label", true, false):
+		if label.text.ends_with(" moves"):
+			return label.text.to_int()
+	return -1
+
+
+func _campaign_overdraw() -> void:
+	var level = load("res://scripts/screens/level.gd").new()
+	for n in [34, 37, 45]:
+		level.n = n
+		level.world = Levels.world_of(n)
+		var correct := true
+		for attempt in 32:
+			if level._make_plan().negative != (n == 34):
+				correct = false
+		check(correct, "level %d keeps its scripted move limit across attempts" % n)
+	level.free()
 
 
 func _play_round(ending: String) -> void:
@@ -136,7 +191,7 @@ func _play_round(ending: String) -> void:
 		check(save.data[key] == original[key], ending + " preserves campaign " + key)
 
 
-func _lose_and_retry(round_number: int) -> void:
+func _lose_and_retry(round_number: int, frontier_level := 0) -> void:
 	var level = app.screen
 	level.def.goals = [{"type": "score", "target": 999999}]
 	level.session.moves_left = 1
@@ -146,8 +201,19 @@ func _lose_and_retry(round_number: int) -> void:
 		if app.has_popup():
 			break
 	check(level.session.state == "failed" and app.has_popup(), "running out of moves ends the attempt")
+	var retry_caption := "Try again"
+	if frontier_level > 0:
+		check(save.frontier_losses(frontier_level) == 1,
+				"exhaustion is recorded before the player decides whether to retry")
+		retry_caption = "Try again · %d moves" % save.campaign_level(frontier_level).moves
 	await _frames(40)
-	await _press(app.popup_root, "Try again")
+	var button := _button(app.popup_root, retry_caption)
+	if button != null:
+		var available := button.size.x - button.get_theme_stylebox("normal").get_minimum_size().x
+		var width := button.get_theme_font("font").get_string_size(retry_caption, HORIZONTAL_ALIGNMENT_LEFT, -1,
+				button.get_theme_font_size("font_size")).x
+		check(width <= available, "retry caption fits the button")
+	await _press(app.popup_root, retry_caption)
 	await _until_playing()
 	check(app.screen_name == "level" and app.screen.round_number == round_number and app.screen._attempt == 1,
 			"retry restarts the same board")

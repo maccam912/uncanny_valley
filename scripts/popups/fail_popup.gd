@@ -42,7 +42,10 @@ func build() -> void:
 		ad.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		ad.pressed.connect(_watch_ad)
 		box.add_child(ad)
-	add_button("Try again", "primary", "retry", 380)
+	if Save.frontier_losses(n) > 0:
+		add_button("Try again · %d moves" % Save.campaign_level(n).moves, "primary", "retry", 460)
+	else:
+		add_button("Try again", "primary", "retry", 380)
 	add_button("Back to map", "secondary", "map", 380)
 
 

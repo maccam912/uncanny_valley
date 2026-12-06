@@ -60,6 +60,11 @@ const WORLD_MASKS := [
 # Hand tuning from the balance bot (tests/balance_test.gd), as goal multipliers.
 const TUNE := {37: 0.82, 45: 0.85}
 
+# Shorter move budgets give particular boards a different pace. The heart
+# and keyhole revisit rune order, the pillars test power use and the chapter
+# closers ask the player to plan for both objectives.
+const CHALLENGE_MOVES := {9: 15, 16: 12, 19: 14, 24: 18, 30: 12, 33: 13, 37: 17, 40: 17, 45: 18, 49: 16, 50: 16}
+
 # The last board in each world previews its results beat. Board 34 is the
 # first overdraft: zero is the honest opening balance, not a fail screen.
 const SET_PIECES := {
@@ -240,6 +245,9 @@ static func get_level(n: int) -> Dictionary:
 		if g.type == "score":
 			base_star = g.target
 	var stars := [base_star, int(base_star * 1.45 / 50) * 50, int(base_star * 1.95 / 50) * 50]
+	# Keep the authored goals and star thresholds as we tighten the move budget.
+	if n >= 7 and n <= 50 and n != 34:
+		moves = int(CHALLENGE_MOVES.get(n, moves - 2))
 	return {
 		"n": n,
 		"world": w,

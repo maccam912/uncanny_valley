@@ -45,6 +45,7 @@ func run() -> void:
 	save.data.ending = ""
 	_nibs_lines(director, save)
 	_tips_fit(director)
+	_tip_rotation(director, save)
 	await _rapid_swaps()
 
 
@@ -53,13 +54,45 @@ func _tips_fit(director) -> void:
 	# at a readable size instead of spilling over the border.
 	var ui = load("res://scripts/ui/ui.gd")
 	var box := Vector2(840, 142) * 0.68
+	var authored := {}
 	for world_tips in director.TIPS:
 		for t in world_tips:
+			check(not authored.has(t), "loading tip is unique across worlds: " + t)
+			authored[t] = true
 			var l: Label = ui.body(t, 30, ui.INK)
 			var size: int = ui.fit_text(l, box, 30, 18)
 			var need: Vector2 = l.get_theme_font("font").get_multiline_string_size(t, HORIZONTAL_ALIGNMENT_CENTER, box.x, size)
 			check(size >= 24 and need.y <= box.y, "tip fits its banner at %dpx: %s" % [size, t])
 			l.free()
+
+
+func _tip_rotation(director, save) -> void:
+	var original: Dictionary = save.data.duplicate(true)
+	for world in range(1, director.TIPS.size()):
+		var pool: Array = director.TIPS[world]
+		check(pool.size() >= 10, "world %d can cover its ten boards without repeating a tip" % world)
+		save._restore({})  # Existing saves can predate tip history.
+		var source = director
+		var restarted = director.get_script().new()
+		var seen := {}
+		var recent: Array[String] = []
+		for i in pool.size() + 6:
+			if i == pool.size() / 2:
+				source.tip(2 if world == 1 else 1)  # Revisit a different chapter.
+				save._restore(JSON.parse_string(JSON.stringify(save.data)))
+				source = restarted
+			source.begin_level((world - 1) * 10 + 1)  # Retry the same board.
+			var chosen: String = source.tip(world)
+			check(pool.has(chosen), "world %d deals its own tone" % world)
+			if i < pool.size():
+				check(not seen.has(chosen), "a fresh tip remains in the world %d deck: %s" % [world, chosen])
+				seen[chosen] = true
+			check(not recent.has(chosen), "the last six tips stay out of rotation across reshuffles: " + chosen)
+			recent.append(chosen)
+			if recent.size() > 6:
+				recent.pop_front()
+		restarted.free()
+	save._restore(original)
 
 
 func _nibs_lines(director, save) -> void:
