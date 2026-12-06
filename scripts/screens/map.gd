@@ -4,29 +4,20 @@ extends Control
 ## door at level 23½ whose path grows off the edge of the map.
 
 const MapPanel := preload("res://scripts/view/map_panel.gd")
+const Route := preload("res://scripts/view/map_route.gd")
+const NORTH_MARGIN := 100.0 # Space above the last marker for the travelling mascot.
 const NODE_SIZE := 104.0
 const NODE_TAP_RADIUS := NODE_SIZE * 0.62
 const VILLAGERS := ["acorn_child", "frog_gardener", "moth_postman", "mushroom_baker", "owl_librarian", "snail_florist"]
-# Centers of the villagers and signs on each illustration. Leave room for the
-# road, level medals, star rows, and the door at 23½.
-const VILLAGER_SPOTS := [
-	[Vector2(.561, .740), Vector2(.472, .153)], [Vector2(.272, .563), Vector2(.328, .165)],
-	[Vector2(.506, .786), Vector2(.672, .199)], [Vector2(.561, .740), Vector2(.206, .170)],
-	[Vector2(.739, .637), Vector2(.428, .364)], [Vector2(.472, .751), Vector2(.694, .125)],
-]
-const SIGN_SPOTS := [
-	[Vector2(.228, .945), Vector2(.550, .370)], [Vector2(.283, .911), Vector2(.628, .353)],
-	[Vector2(.239, .939), Vector2(.583, .455)], [Vector2(.169, .448), Vector2(.500, .499), Vector2(.829, .384)],
-	[Vector2(.417, .803), Vector2(.494, .552)], [Vector2(.283, .928), Vector2(.594, .398)],
-]
-
 var map_window: Control
 var content: Control
 var nodes: Array = []  # {n, pos, ctrl}
 var door_rect := Rect2()
 var door_open := false
 var villager_spots: Array = []  # {pos, ctrl}
-var map_h := 1404.0
+var map_h := Route.HEIGHT
+var routes: Array[Curve2D] = []
+var road_sections: Array[MeshInstance2D] = []
 var worlds_shown := 1
 var current := 1
 var cw := 1
@@ -75,11 +66,11 @@ func _ready() -> void:
 # ------------------------------------------------------------ build
 
 func _map_y(w: int) -> float:
-	return (worlds_shown - w) * map_h * (1.0 - MapPanel.OVERLAP)
+	return NORTH_MARGIN + (worlds_shown - w) * map_h
 
 
 func _build() -> void:
-	var backdrop := UI.tex_rect(Art.playfield(cw), Vector2.ZERO)
+	var backdrop := UI.tex_rect(Art.world_map(cw), Vector2.ZERO)
 	backdrop.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	backdrop.modulate = Color(0.49, 0.39, 0.51)
 	add_child(backdrop)
@@ -99,19 +90,19 @@ func _build() -> void:
 	if ending != "":
 		darkness = 0.0
 	for w in range(1, worlds_shown + 1):
-		var tr := MapPanel.new()
-		var tex := Art.world_map(w)
-		if w == 1 and ending == "out":
-			tex = Art.tex("environments/maps/ending_out")
-		elif w == 1 and ending in ["sealed", "never"]:
-			tex = Art.tex("environments/maps/ending_sealed")
-		tr.setup(w, Vector2(content.size.x, map_h), tex, ending == "")
-		tr.position = Vector2(0, _map_y(w))
+		routes.append(Route.chapter(w, _map_y(w)))
+		var terrain := MapPanel.new()
+		var top := _map_y(w) - MapPanel.BLEND * 0.5 if w < worlds_shown else 0.0
+		var bottom := _map_y(w) + map_h + (MapPanel.BLEND * 0.5 if w > 1 else 0.0)
+		terrain.setup(Art.world_map(w), Vector2(content.size.x, bottom - top), w > 1)
+		terrain.position.y = top
 		var v := 1.0 - darkness
-		tr.modulate = Color(v, v, v)
+		terrain.modulate = Color(v, v, v)
 		if w > cw:
-			tr.modulate = Color(0.40, 0.34, 0.44)
-		content.add_child(tr)
+			terrain.modulate = Color(0.40, 0.34, 0.44)
+		elif ending in ["sealed", "never"]:
+			terrain.modulate = Color(0.80, 0.72, 0.89)
+		content.add_child(terrain)
 	_build_trail()
 	if ending == "":
 		for w in range(1, worlds_shown + 1):
@@ -129,49 +120,29 @@ func _build() -> void:
 	_place_avatar(current, false)
 
 
-func _road_pos(w: int, y: float) -> Vector2:
-	var x := MapPanel.joined_x(w, y) if ending == "" else MapPanel.road_x(w, y)
-	return Vector2(x * content.size.x, _map_y(w) + y * map_h)
+func _road_pos(w: int, travel: float) -> Vector2:
+	var curve := routes[w - 1]
+	return curve.sample_baked(curve.get_baked_length() * travel, true)
 
 
 func _node_pos(n: int) -> Vector2:
 	var w := Levels.world_of(n) if ending == "" else 1
-	var stop := n if ending == "" else Levels.local_of(n)
-	return _road_pos(w, MapPanel.stop_y(stop))
+	return _road_pos(w, (Levels.local_of(n) - 0.5) / 10.0)
 
 
 func _build_trail() -> void:
-	# Inlaid markers follow the painted bends. Carry their spacing across the
-	# world joins so that a junction reads as another step on the same trail.
-	var next_stone := 22.0
+	var phase := 0.0
 	for w in range(1, worlds_shown + 1):
-		var stones := PackedVector2Array()
-		var bottom := MapPanel.stop_y(1) if w == 1 else 1.0 - MapPanel.OVERLAP
-		var top := MapPanel.stop_y(60) if w == 6 else 0.0
-		if ending != "":
-			top = MapPanel.stop_y(10)
-		var last := _road_pos(w, bottom)
-		for i in range(1, 181):
-			var p := _road_pos(w, lerpf(bottom, top, i / 180.0))
-			var length := p.distance_to(last)
-			var dir := last.direction_to(p)
-			while next_stone <= length:
-				var mid := last + dir * next_stone
-				var across := Vector2(-dir.y, dir.x) * 5.0
-				stones.append(mid - across)
-				stones.append(mid + across)
-				next_stone += 27.0
-			next_stone -= length
-			last = p
-		var trail := Node2D.new()
-		var ink := Color("6f46476e") if w < 5 else Color("30161db8")
-		var inlay := Color("ffe3afdf") if w < 5 else Color("e8ac91bb")
-		if w > cw:
-			trail.modulate = Color(0.65, 0.55, 0.66)
-		trail.draw.connect(func():
-			trail.draw_multiline(stones, ink, 7.0, true)
-			trail.draw_multiline(stones, inlay, 3.5, true))
-		content.add_child(trail)
+		var curve := routes[w - 1]
+		var length := curve.get_baked_length()
+		var start := length * 0.05 if w == 1 else 0.0
+		var finish := length * 0.95 if w == 6 or ending != "" else length
+		var south: Color = Route.STONE[maxi(0, w - 2)]
+		var north: Color = Route.STONE[w - 1]
+		var road := Route.paved(curve, start, finish, phase, south, north)
+		content.add_child(road)
+		road_sections.append(road)
+		phase += length
 
 
 func _add_node(n: int) -> void:
@@ -211,27 +182,33 @@ func _add_node(n: int) -> void:
 func _build_world_props(w: int) -> void:
 	# Villagers face the path. From W2 more of them face the camera each
 	# world, and from W4 they all do, in every world.
-	var extent := Vector2(content.size.x, map_h)
-	var origin := Vector2(0, _map_y(w))
-	for i: int in VILLAGER_SPOTS[w - 1].size():
-		var spot: Vector2 = VILLAGER_SPOTS[w - 1][i]
+	for i in 2:
+		var travel := 0.15 if i == 0 else 0.80
+		var center := _road_pos(w, travel)
 		var idx := (w * 2 + i) % VILLAGERS.size()
 		var facing := _faces_camera(w, i)
-		var v := UI.texture_rect("characters/villagers/%s/%s" % [VILLAGERS[idx], "camera" if facing else "path"], Vector2(130, 125))
-		v.position = origin + spot * extent - v.size * 0.5
-		v.flip_h = spot.x > MapPanel.joined_x(w, spot.y) and not facing
-		v.pivot_offset = Vector2(65, 120)
+		var v := UI.texture_rect("characters/villagers/%s/%s" % [VILLAGERS[idx], "camera" if facing else "path"], Vector2(108, 105))
+		var pos := _beside_road(center, 188.0)
+		v.position = pos - v.size * 0.5
+		v.flip_h = pos.x > center.x and not facing
+		v.pivot_offset = Vector2(v.size.x * 0.5, v.size.y)
 		content.add_child(v)
-		villager_spots.append({"pos": v.position + Vector2(65, 110), "ctrl": v, "facing": facing})
+		villager_spots.append({"pos": pos + Vector2(0, 50), "ctrl": v, "facing": facing})
 	# Across the fourth world the three signs can be read together: LET ME OUT.
 	var stage := clampi(cw, 1, 4)
 	var words := ["let", "me", "out"]
-	var signs: Array = SIGN_SPOTS[w - 1]
-	for i in signs.size():
+	var stops := [0.42, 0.52, 0.63] if w == 4 else [0.05, 0.61]
+	for i in stops.size():
+		var center := _road_pos(w, stops[i])
 		var word: String = words[i] if w == 4 else words[(w + i) % words.size()]
-		var s := UI.texture_rect("environments/props/shop_sign_%s_%02d" % [word, stage], Vector2(170, 100))
-		s.position = origin + signs[i] * extent - s.size * 0.5
+		var s := UI.texture_rect("environments/props/shop_sign_%s_%02d" % [word, stage], Vector2(136, 80))
+		s.position = _beside_road(center, 216.0) - s.size * 0.5
 		content.add_child(s)
+
+
+func _beside_road(center: Vector2, distance: float) -> Vector2:
+	var side := 1.0 if center.x < content.size.x * 0.5 else -1.0
+	return center + Vector2(side * distance, 0)
 
 
 func _faces_camera(w: int, i: int) -> bool:
@@ -260,17 +237,21 @@ func _build_door() -> void:
 		return
 	# The branch leaves the inside of the bend between 23 and 24. Later
 	# versions of the same trail continue past the door towards the map edge.
-	var junction := _road_pos(3, (MapPanel.stop_y(23) + MapPanel.stop_y(24)) * 0.5)
-	var stage := "short" if cw <= 3 else ("growing" if cw <= 5 else "extended")
-	var path := UI.texture_rect("environments/props/path_23_half_" + stage, Vector2(970 if stage == "short" else 610, 82))
-	path.stretch_mode = TextureRect.STRETCH_SCALE
-	path.position = junction - Vector2(path.size.x, path.size.y * 0.5)
-	path.flip_h = true
-	var material := ShaderMaterial.new()
-	material.shader = preload("res://scripts/shaders/map_junction.gdshader")
-	path.material = material
-	content.add_child(path)
-	var pos := junction - Vector2(300, 0)
+	var junction := _road_pos(3, 0.30)
+	var pos := _beside_road(junction, 283.0) + Vector2(0, -28)
+	var fork := Curve2D.new()
+	var side := signf(pos.x - junction.x)
+	fork.add_point(junction, Vector2.ZERO, Vector2(side * 82.0, -45))
+	fork.add_point(pos, Vector2(-side * 90.0, 0), Vector2(side * 65.0, 0))
+	if cw > 3:
+		var end_x := lerpf(pos.x, -50.0 if side < 0 else 770.0, 0.65 if cw <= 5 else 1.0)
+		fork.add_point(Vector2(end_x, pos.y - 24), Vector2(-side * 35.0, 8))
+	var junction_color := Route.STONE[1].lerp(Route.STONE[2], smoothstep(0.0, 1.0, 0.30))
+	var branch := Route.paved(fork, 0.0, fork.get_baked_length(), 0.0, junction_color, junction_color)
+	content.add_child(branch)
+	content.move_child(branch, road_sections[0].get_index())
+	var main_paving := road_sections[2].material as ShaderMaterial
+	main_paving.set_shader_parameter("side_entrance", fork.sample_baked(Route.ROAD_WIDTH * 0.5))
 	door_open = Save.is_cleared(Levels.COUNT)
 	var d := UI.texture_rect("environments/props/door_23_half_" + ("open" if door_open else "locked"), Vector2(112, 112))
 	d.pivot_offset = Vector2(56, 92)
@@ -591,9 +572,11 @@ func _fit_viewport() -> void:
 	top_bar.position.y = safe.position.y
 	top_bar.size.x = view.x
 	map_window.position.y = safe.position.y + (106 if ending != "" else 215)
-	map_window.size = Vector2(view.x, safe.end.y - 136 - map_window.position.y)
+	var available := safe.end.y - 136 - map_window.position.y
 	var zoom := view.x / content.size.x
-	content.scale = Vector2(zoom, maxf(zoom, map_window.size.y / content.size.y))
+	content.scale = Vector2.ONE * zoom
+	map_window.size = Vector2(view.x, minf(available, content.size.y * zoom))
+	map_window.position.y += (available - map_window.size.y) * 0.5
 	var bottom_inset := view.y - safe.end.y
 	play_button.offset_top = -121 - bottom_inset
 	play_button.offset_bottom = -17 - bottom_inset

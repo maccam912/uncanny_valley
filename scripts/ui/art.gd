@@ -8,6 +8,7 @@ const KIND_DIRS := ["candle", "moon", "skull", "eye", "bat", "potion"]
 const WARPED_FROM := [3, 2, 4, 4, 3, 4]
 const FLESH_FROM := [5, 6, 5, 6, 6, 5]
 const NIBS_DIRS := ["", "world_01_sticker", "world_02_plush", "world_03_vinyl", "world_04_skin", "world_05_seams", "world_06_mask"]
+const ATLAS := ["meadow", "marsh", "fair", "hollow", "stitchwood", "under"]
 const MAPS := ["w01_sleepy_valley", "w02_lantern_marsh", "w03_vinyl_fair", "w04_watcher_terraces", "w05_torn_valley", "w06_under_the_board"]
 
 static var _cache := {}
@@ -72,7 +73,7 @@ static func world_rug(world: int) -> Texture2D:
 
 
 static func world_map(world: int) -> Texture2D:
-	return tex("environments/maps/" + MAPS[clampi(world, 1, 6) - 1])
+	return tex("res://assets/environments/atlas/%s.webp" % ATLAS[clampi(world, 1, 6) - 1])
 
 
 static func playfield(world: int) -> Texture2D:
