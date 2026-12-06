@@ -467,7 +467,7 @@ func _on_swap(a: Vector2i, b: Vector2i) -> void:
 		_hint()
 		if session.state != "playing":
 			await get_tree().create_timer(1.0).timeout
-	await _after_move(result)
+	await _after_move(b)
 
 
 func _on_step(step: Dictionary) -> void:
@@ -567,10 +567,23 @@ func _temper(kind: String) -> void:
 			Sfx.play("giggle", 1.1, -6.0)
 
 
-func _after_move(result: Dictionary) -> void:
+func _after_move(destination: Vector2i) -> void:
 	_refresh_hud()
+	# Let the first player-made match land before the screen reacts to it.
+	# The next swap becomes available once the picture is back in register.
+	var showing_beat := false
+	if _plan.beat in ["borrowed_blink", "screen_seam"] and not App.app.has_popup():
+		var point := board_view.get_global_transform_with_canvas() * board_view.center(destination)
+		showing_beat = App.app.play_screen_beat(_plan.beat, point / get_viewport_rect().size)
 	# Glitches that only happen after a move.
-	if _plan.undo and session.state == "playing" and _undo_roll():
+	if showing_beat:
+		await App.app.screen_beat_finished
+		# Pause or a screen change can dismiss the effect. Resolve the move
+		# on the next unpaused frame only if this board is still in play.
+		await get_tree().create_timer(0.0, false).timeout
+		if is_queued_for_deletion():
+			return
+	elif _plan.undo and session.state == "playing" and _undo_roll():
 		await get_tree().create_timer(0.25, false).timeout
 		session.undo_last()
 		App.app.glitch("tear", 0.18, 0.6)
@@ -677,7 +690,7 @@ func on_back() -> void:
 # ------------------------------------------------------------ idle & ambient
 
 func _process(delta: float) -> void:
-	if _away_since >= 0.0 or _over or App.app.has_popup() or not (_playing or session.moves_made > 0):
+	if _away_since >= 0.0 or _over or App.app.has_popup() or App.app.screen_beat_active() or not (_playing or session.moves_made > 0):
 		return
 	if not _takeover_move.is_empty():
 		_takeover_delay -= delta

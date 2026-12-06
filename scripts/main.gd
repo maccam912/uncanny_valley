@@ -3,7 +3,11 @@ extends Control
 ## Root of the game: routes between screens, owns the popup, toast, glitch and
 ## fade layers, and handles the phone's lifecycle (back button, backgrounding).
 
+signal screen_beat_finished
+
 static var app: App
+
+const SCREEN_BEAT_SECONDS := {"paper_lift": 1.45, "borrowed_blink": 1.15, "screen_seam": 1.95}
 
 var screen: Control
 var screen_name := ""
@@ -129,6 +133,7 @@ func go(name: String, params := {}, with_fade := true) -> void:
 		var tw := create_tween()
 		tw.tween_property(fade, "modulate:a", 1.0, 0.22)
 		await tw.finished
+	_stop_screen_beat()
 	for c in popup_root.get_children():
 		c.queue_free()
 	if screen != null:
@@ -149,6 +154,7 @@ func go(name: String, params := {}, with_fade := true) -> void:
 
 
 func open_popup(p: Control) -> Control:
+	_stop_screen_beat()
 	popup_root.add_child(p)
 	return p
 
@@ -177,8 +183,40 @@ func toast(text: String, color := UI.CREAM, hold := 1.6, y := 0.22) -> void:
 
 # ------------------------------------------------------------ glitches
 
+func screen_beat_active() -> bool:
+	return glitch_rect.material != glitch_mat
+
+
+func _stop_screen_beat() -> void:
+	if screen_beat_active():
+		_glitch_tween.kill()
+		_restore_tint()
+
+
+func play_screen_beat(beat: String, contact := Vector2(0.5, 0.5)) -> bool:
+	if not SCREEN_BEAT_SECONDS.has(beat) or Save.data.ending != "" or Save.beat_seen(beat):
+		return false
+	if Save.setting("reduce_flash") or _suspended or _unfocused or screen_beat_active():
+		return false
+	var mat := ShaderMaterial.new()
+	mat.shader = load("res://scripts/shaders/%s.gdshader" % beat)
+	if beat != "paper_lift":
+		mat.set_shader_parameter("contact", contact)
+	if beat == "screen_seam":
+		mat.set_shader_parameter("eye_plate", Art.tex("board/ninth_column/eye"))
+	if _glitch_tween and _glitch_tween.is_valid():
+		_glitch_tween.kill()
+	glitch_rect.material = mat
+	glitch_rect.show()
+	Save.mark_beat(beat)
+	_glitch_tween = create_tween()
+	_glitch_tween.tween_method(func(p: float): mat.set_shader_parameter("phase", p), 0.0, 1.0, SCREEN_BEAT_SECONDS[beat])
+	_glitch_tween.tween_callback(_restore_tint)
+	return true
+
+
 func glitch(kind: String, seconds := 0.4, strength := 1.0) -> void:
-	if bool(Save.setting("reduce_flash")):
+	if bool(Save.setting("reduce_flash")) or screen_beat_active():
 		# Keep the scripted sound and persistent world tint, not the flash.
 		return
 	if _glitch_tween and _glitch_tween.is_valid():
@@ -219,16 +257,18 @@ func set_persistent_tint(amount: float) -> void:
 
 
 func _restore_tint() -> void:
-	if _persistent_tint <= 0.0:
-		glitch_rect.visible = false
-		return
-	glitch_rect.visible = true
-	glitch_mat.set_shader_parameter("screen_size", size)
-	glitch_mat.set_shader_parameter("block", 1.0)
-	glitch_mat.set_shader_parameter("aberration", 0.0)
-	glitch_mat.set_shader_parameter("jitter", 0.0)
-	glitch_mat.set_shader_parameter("true_palette", _persistent_tint)
-	glitch_mat.set_shader_parameter("vignette", _persistent_tint)
+	var finished_beat := screen_beat_active()
+	glitch_rect.material = glitch_mat
+	glitch_rect.visible = _persistent_tint > 0.0
+	if glitch_rect.visible:
+		glitch_mat.set_shader_parameter("screen_size", size)
+		glitch_mat.set_shader_parameter("block", 1.0)
+		glitch_mat.set_shader_parameter("aberration", 0.0)
+		glitch_mat.set_shader_parameter("jitter", 0.0)
+		glitch_mat.set_shader_parameter("true_palette", _persistent_tint)
+		glitch_mat.set_shader_parameter("vignette", _persistent_tint)
+	if finished_beat:
+		screen_beat_finished.emit()
 
 
 func black(alpha: float, seconds := 0.0) -> void:
@@ -261,6 +301,8 @@ func _notification(what: int) -> void:
 
 
 func _leaving() -> void:
+	if is_instance_valid(glitch_rect):
+		_stop_screen_beat()
 	Save.data.last_played = int(Time.get_unix_time_from_system())
 	if screen != null and screen.has_method("on_background"):
 		screen.on_background()

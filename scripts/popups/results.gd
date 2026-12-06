@@ -112,6 +112,9 @@ func _run(score_l: Label, cont: Button) -> void:
 	if Director.unlocked("stars_blink", n):
 		await _stars_blink()
 	await _seal_tick()
+	# An older save can still see the loose corner by replaying this board.
+	if Director.beat_for(n) == "paper_lift" and App.app.play_screen_beat("paper_lift"):
+		await App.app.screen_beat_finished
 	match beat:
 		"charm_complete":
 			await _charm_complete()
