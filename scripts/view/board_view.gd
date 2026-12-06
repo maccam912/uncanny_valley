@@ -12,6 +12,9 @@ signal eye_refill_landed
 const S := Board.Special
 # Frame border in source pixels (left, right, top, bottom), measured from the art.
 const FRAME_BORDER := [[59, 59, 63, 61], [62, 67, 82, 88], [70, 71, 68, 72], [74, 79, 77, 79], [72, 73, 73, 75], [72, 75, 81, 82]]
+# Distances in the 512 px source art. The cloth starts inside a transparent hem.
+const RUG_CROP := 32
+const FRAME_RAIL_MIDLINE := 48
 
 var board: Board
 var world := 1
@@ -59,13 +62,23 @@ func setup(p_board: Board, p_world: int, n: int, p_cell: float) -> void:
 	views.clear()
 	grid.clear()
 
-	var inner := Rect2(Vector2.ZERO, Vector2(8 * cell, rows * cell))
+	# Leave a little fabric visible past the edge wells. The real ninth column
+	# has its own illustrated backing outside the normal frame.
+	var inner := Rect2(Vector2.ZERO, Vector2(mini(cols, 8) * cell, rows * cell)).grow(cell * 0.12)
+	var border: Array = FRAME_BORDER[world - 1]
+	var rim_scale := cell / 160.0
+	var rim := inner.grow_individual(border[0] * rim_scale, border[2] * rim_scale,
+		border[1] * rim_scale, border[3] * rim_scale)
+	var cloth := rim.grow(-FRAME_RAIL_MIDLINE * rim_scale)
+	var fabric := AtlasTexture.new()
+	fabric.atlas = Art.world_rug(world)
+	fabric.region = Rect2(Vector2.ZERO, fabric.atlas.get_size()).grow(-RUG_CROP)
 	rug = TextureRect.new()
-	rug.texture = Art.world_rug(world)
+	rug.texture = fabric
 	rug.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	rug.stretch_mode = TextureRect.STRETCH_SCALE
-	rug.position = inner.position - Vector2(cell, cell) * 0.12
-	rug.size = inner.size + Vector2(cell, cell) * 0.24
+	rug.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	rug.position = cloth.position
+	rug.size = cloth.size
 	rug.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(rug)
 
@@ -75,17 +88,17 @@ func setup(p_board: Board, p_world: int, n: int, p_cell: float) -> void:
 	cells_bg.draw.connect(_draw_cells.bind(cells_bg))
 	add_child(cells_bg)
 
-	var border: Array = FRAME_BORDER[world - 1]
-	var rim_scale := cell / 160.0
 	frame = NinePatchRect.new()
 	frame.texture = Art.world_frame(world)
 	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	frame.draw_center = false
+	frame.axis_stretch_horizontal = NinePatchRect.AXIS_STRETCH_MODE_TILE_FIT
+	frame.axis_stretch_vertical = NinePatchRect.AXIS_STRETCH_MODE_TILE_FIT
 	for side in [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]:
 		frame.set_patch_margin(side, 116)
 	frame.scale = Vector2.ONE * rim_scale
-	frame.size = inner.size / rim_scale + Vector2(border[0] + border[1], border[2] + border[3])
-	frame.position = -Vector2(border[0], border[2]) * rim_scale
+	frame.size = rim.size / rim_scale
+	frame.position = rim.position
 	add_child(frame)
 
 	clip = Control.new()

@@ -11,6 +11,11 @@ func run() -> void:
 	var level = app.screen
 	var view = level.board_view
 	check(view.rows > 8 and view.cols == 9, "test board includes tall rows and the outside column")
+	var main_grid := Rect2(0, 0, 8 * view.cell, view.rows * view.cell)
+	var cloth: Rect2 = view.rug.get_rect()
+	check(cloth.encloses(main_grid.grow(view.cell * 0.12)), "fabric extends beyond the outer tile wells")
+	check(not cloth.has_point(view.center(Vector2i(8, view.rows - 1))), "the ninth column has its own backing")
+	check(view.rug.stretch_mode == TextureRect.STRETCH_KEEP_ASPECT_COVERED, "a tall board keeps the sigil round")
 	while not level._playing:
 		await process_frame
 	var touches: Array[Vector2i] = []
