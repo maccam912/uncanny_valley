@@ -638,9 +638,6 @@ func _settle(last_cell := Vector2i.ZERO) -> void:
 		Save.mark_beat("negative")
 		nibs.say("Keep going." if world < 6 else "Continue.", 2.0)
 	if session.state == "won":
-		if Levels.local_of(n) == 10 and n < Levels.COUNT and Director.unlocked("dead_silence", n) and not Save.is_cleared(n):
-			_over = true
-			await Sfx.dead_silence(1.6)
 		await _win(last_cell)
 	elif session.state == "failed":
 		await _fail()
@@ -877,11 +874,13 @@ func _ambient() -> void:
 
 # ------------------------------------------------------------ endings of a level
 
-func _win(last_cell: Vector2i) -> void:
+func _win(last_cell: Vector2i, debug_win := false) -> void:
 	_over = true
 	_playing = false
 	board_view.input_enabled = false
 	board_view.clear_hint()
+	if Levels.local_of(n) == 10 and n < Levels.COUNT and Director.unlocked("dead_silence", n) and not Save.is_cleared(n):
+		await Sfx.dead_silence(1.6)
 	if _plan.beat == "last_seal" and Save.seals_left() == 1 and not Save.is_cleared(n):
 		Save.record_win(n, session.stars(), session.score)
 		await _break_last_seal(last_cell)
@@ -889,7 +888,7 @@ func _win(last_cell: Vector2i) -> void:
 	# Hex Rush spends the remaining moves after the goals have been met.
 	var remaining := session.moves_left
 	await get_tree().create_timer(0.3, false).timeout
-	if session.moves_left > 0:
+	if session.moves_left > 0 and not debug_win:
 		board_view.callout("Hex Rush!", UI.GOLD)
 		Sfx.play("orb_make", 1.2, -4.0)
 		await get_tree().create_timer(0.6, false).timeout
@@ -912,7 +911,7 @@ func _win(last_cell: Vector2i) -> void:
 	var first_clear := not Save.is_cleared(n)
 	if round_number > 0:
 		Save.record_postgame_win(round_number, stars, session.score)
-	elif remaining >= 0 and not (session.cannot_fail or _extra_moves_used or _booster_used or _takeover_played):
+	elif remaining >= 0 and not (debug_win or session.cannot_fail or _extra_moves_used or _booster_used or _takeover_played):
 		Save.record_win(n, stars, session.score, remaining, def.moves)
 	else:
 		Save.record_win(n, stars, session.score)
@@ -1053,6 +1052,7 @@ func _pause() -> void:
 	var p := PausePopup.new()
 	p.world = world
 	p.hand = _plan.hand
+	p.can_debug_win = _playing and board_view.input_enabled and not board_view.busy
 	p.process_mode = Node.PROCESS_MODE_ALWAYS
 	App.app.open_popup(p)
 	get_tree().paused = true
@@ -1063,7 +1063,12 @@ func _pause() -> void:
 		App.app.open_popup(settings)
 		await settings.closed
 	get_tree().paused = false
-	if choice == "quit":
+	if choice == "debug_win":
+		session.debug_complete()
+		_refresh_hud(true)
+		var center := Vector2i(board_view.cols / 2, board_view.rows / 2)
+		await _win(center, true)
+	elif choice == "quit":
 		if round_number == 0:
 			Save.data.quits = int(Save.data.quits) + 1
 			Save.data.left_mid_level = true

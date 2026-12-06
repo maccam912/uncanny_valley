@@ -19,6 +19,11 @@ godot --path .                 # play on desktop
 python3 tools/run_tests.py     # rules, balance and boot checks (headless)
 ```
 
+To beat the current board instantly while playtesting, wait until it accepts moves,
+open the pause menu, and tap or click **Paused** five times. This works in exported
+builds too. It saves a normal clear and plays the level’s ending, skips Hex Rush,
+and leaves the adaptive difficulty rating alone.
+
 ## Playing the boards
 
 Four in a line lights a Lantern. A T or L brews a Cauldron, a 2×2 square makes a Wisp, and five in a line makes a Crystal Ball. Tap a power-up to fire it where it sits, swipe it onto a neighbor to move and fire it, or swipe two power-ups together to combine them. The pause menu includes a power-up guide.

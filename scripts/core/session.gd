@@ -96,6 +96,22 @@ func can_move() -> bool:
 	return state == "playing"
 
 
+func debug_complete() -> void:
+	score = maxi(score, def.stars[0])
+	for goal in def.goals:
+		var value := maxi(goal_value(goal), Levels.goal_target(goal))
+		match goal.type:
+			"score":
+				score = value
+			"collect":
+				collected[goal.kind] = value
+			_:
+				_progress[goal.type] = value
+	_wax.clear()
+	_sync_wisp_targets()
+	state = "won"
+
+
 func try_swap(a: Vector2i, b: Vector2i, remember := false) -> Dictionary:
 	if state != "playing":
 		return {"ok": false, "reason": "over", "steps": [], "score": 0}
