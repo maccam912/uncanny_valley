@@ -2,7 +2,8 @@
 
 Credentials stay on the build host: set ELEVENLABS_API_KEY or keep a private,
 owner-only key in ~/.config/<uncanny_valley|home-twenty|24hrtowing>/elevenlabs.key.
-Existing files are never regenerated; delete one to roll it again.
+Existing recordings are kept. Delete one to roll it again. The layered "Again"
+mixes are rebuilt when the lead recording changes.
 
     python3 tools/generate_audio.py            # everything missing
     python3 tools/generate_audio.py swap pop   # just these
@@ -14,6 +15,7 @@ from pathlib import Path
 import stat
 import subprocess
 import sys
+import tempfile
 import urllib.error
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
@@ -117,7 +119,7 @@ LINES = {
     "hexcellent": (CUTE_VOICE, "Hexcellent!", 1.12),
     "wicked": (CUTE_VOICE, "Wicked!", 1.12),
     "excellent": (CUTE_VOICE, "Excellent.", 0.94),
-    "again": (CUTE_VOICE, "Again.", 0.9),
+    "again": (CUTE_VOICE, "Again.", 1.15),
     "closer": (CUTE_VOICE, "Closer.", 0.86),
     "open": (CUTE_VOICE, "Open.", 0.82),
     "thank_you": (LOW_VOICE, "Thank you.", 0.72),
@@ -189,8 +191,40 @@ def make_line(dst, voice, text, pitch, key):
     raw.unlink()
 
 
+def derive_again():
+    """Keep the sweet reading out front as other voices creep in behind it."""
+    lead = VOICE / "again.mp3"
+    if not lead.exists():
+        return
+    # Each double starts just after the lead. Let the low voice hang on to the final vowel.
+    variants = {
+        "again_double": (
+            "[0:a]asplit=2[lead][double];"
+            "[double]asetrate=44100*0.84,aresample=44100,atempo=1.14,lowpass=f=2600,adelay=18[shadow];"
+            "[lead][shadow]amix=inputs=2:weights='0.96 0.29':normalize=0"
+        ),
+        "again_chorus": (
+            "[0:a]asplit=3[lead][low][high];"
+            "[low]asetrate=44100*0.61,aresample=44100,atempo=1.45,lowpass=f=2200,adelay=22[shadow];"
+            "[high]asetrate=44100*1.045,aresample=44100,atempo=0.94,highpass=f=600,adelay=39[waver];"
+            "[lead][shadow][waver]amix=inputs=3:weights='0.90 0.48 0.28':normalize=0"
+        ),
+    }
+    for name, mix in variants.items():
+        dst = VOICE / f"{name}.mp3"
+        if dst.exists() and dst.stat().st_mtime_ns >= lead.stat().st_mtime_ns:
+            continue
+        with tempfile.TemporaryDirectory(prefix=".again-", dir=VOICE) as scratch:
+            rendered = Path(scratch) / dst.name
+            ffmpeg("-i", lead, "-filter_complex", mix + ",alimiter=limit=0.86:level=0:latency=1",
+                   "-b:a", "128k", rendered)
+            rendered.replace(dst)
+        print("Derived", dst.name, flush=True)
+
+
 def derived():
-    """Local variants: the reversed World 5 stem and a pitched-down bell chime."""
+    """Render local variants from the generated recordings."""
+    derive_again()
     w5 = MUSIC / "w5.mp3"
     rev = MUSIC / "w5_reversed.mp3"
     if w5.exists() and not rev.exists():

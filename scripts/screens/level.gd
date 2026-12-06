@@ -509,19 +509,33 @@ func _on_step(step: Dictionary) -> void:
 func _praise_voice(word: String) -> void:
 	var clip: String = Director.PRAISE_VOICE[word]
 	if not Director.unlocked("voice_slip", n) or randf() > 0.4:
-		Sfx.voice(clip)
+		_play_praise_clip(clip)
 		return
 	# The voice slips: too slow and too low, the wrong word, or a stutter.
 	match randi() % 3:
 		0:
-			Sfx.voice(clip, 0.58)
+			_play_praise_clip(clip, 0.58)
 		1:
-			Sfx.voice(["again", "closer", "open"][mini(world - 2, 2)] if world < 5 else "thank_you", 0.82)
+			_play_praise_clip(["again", "closer", "open"][mini(world - 2, 2)] if world < 5 else "thank_you", 0.82)
 		_:
 			for i in 3:
-				Sfx.voice(clip, 1.0 - 0.06 * i)
+				_play_praise_clip(clip, 1.0 - 0.06 * i)
 				await get_tree().create_timer(0.11, false).timeout
-			Sfx.voice(clip, 0.86)
+			_play_praise_clip(clip, 0.86)
+
+
+func _play_praise_clip(clip: String, pitch := 1.0) -> void:
+	if clip != "again":
+		Sfx.voice(clip, pitch)
+		return
+	# Keep the plush voice recognizable even when the combo rolls a slowdown.
+	match world:
+		4:
+			Sfx.voice("again_double", maxf(pitch, 0.94))
+		5:
+			Sfx.voice("again_chorus", maxf(pitch, 0.88))
+		_:
+			Sfx.voice("again")
 
 
 func _temper(kind: String) -> void:
