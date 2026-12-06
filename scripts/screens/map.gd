@@ -531,7 +531,9 @@ func _beats(from: int, won: bool) -> void:
 		App.app.open_popup(rp)
 		await rp.closed
 		return
-	if Save.is_cleared(31) and not Save.beat_seen("terms_update"):
+	# Showing the terms is recorded before the transition. An app restart
+	# during the prompt should still let the player read them and choose.
+	if Save.is_cleared(31) and not Save.data.terms_updated_accepted and not Save.data.declined.has("terms_update"):
 		Save.mark_beat("terms_update")
 		await get_tree().create_timer(0.6).timeout
 		App.app.go("terms", {"updated": true, "next": "map"})

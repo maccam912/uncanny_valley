@@ -73,6 +73,8 @@ func _ready() -> void:
 	text.bbcode_enabled = true
 	text.fit_content = true
 	text.scroll_active = false
+	# Let drags that start on a paragraph reach the outer ScrollContainer.
+	text.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	text.add_theme_font_override("normal_font", Art.get_font("body"))
 	text.add_theme_font_override("bold_font", Art.get_font("body_bold"))
