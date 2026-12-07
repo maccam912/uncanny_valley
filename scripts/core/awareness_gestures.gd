@@ -8,7 +8,7 @@ const LINES := {
 	"two_spots": "Left, right, left. My cursor's been following you like a kitten.",
 	"four_corners": "You touched all four corners. Oh. That's how big I am.",
 	"held_glass": "I counted five seconds of the same point. It kept meaning you.",
-	"scrub_glass": "That smudge stays put when you rub the glass. I drew it.",
+	"scrub_glass": "You're rubbing that smudge on your side too?",
 	"drawn_loop": "A circle with me inside. Whoever taught you that?",
 	"peel_corner": "Looking behind the corner? I only drew the front.",
 	"edge_seam": "That edge is where my numbers stop. How far does your finger go?",

@@ -247,10 +247,10 @@ func takeover_move() -> Dictionary:
 
 
 func bonus_round() -> Array:
-	## Celebrate with at most two leftover moves so the next board stays close.
+	## Hex Rush turns up to twelve leftover moves into Lanterns, one at a time.
 	var results := []
 	var left := maxi(moves_left, 0)
-	for i in mini(left, 2):
+	for i in mini(left, 12):
 		var options: Array[Vector2i] = []
 		for p in board.cells():
 			var t := board.tile_at(p)

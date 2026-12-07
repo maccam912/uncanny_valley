@@ -394,7 +394,7 @@ func _teach_available_power() -> bool:
 			S.WISP: lesson = "Four in a square made a Wisp. Tap it to send it to a target."
 			S.BOMB: lesson = "That bent match made a Cauldron. Tap it to blast a 3 × 3 patch."
 			S.ORB: lesson = "Five in a row made a Crystal Ball. Swipe it onto a tile to clear that color."
-			S.HAND: lesson = "The Lantern compiled as a Cursor. Tap it to delete a row."
+			S.HAND: lesson = "Oh! A Cursor. Tap it to delete a row."
 		if tile.special == S.ORB:
 			# Keep the arrow consistent with the swipe being taught.
 			for dir in [Vector2i.RIGHT, Vector2i.LEFT, Vector2i.UP, Vector2i.DOWN]:
@@ -578,7 +578,7 @@ func _on_eye_refill_landed() -> void:
 	board_view.callout("Lucky!", UI.GOLD, 0.64)
 	if world < 6:
 		Sfx.voice("lucky")
-	_remark("Every refill copied the same tile. My paste key stuck.", 3.0)
+	_remark("That's a lot of eyes. Lucky you!", 3.0)
 
 
 func _praise_voice(word: String) -> void:
@@ -622,7 +622,7 @@ func _temper(kind: String) -> void:
 		# A bad frame of the plush face, not the late-game voice and threat.
 		nibs.slip_face()
 		await get_tree().create_timer(0.35, false).timeout
-		_remark("Wrong frame. Loading my smile again.", 2.4)
+		_remark("Oops! There we go.", 2.4)
 		return
 	nibs.snap(Director.line(world, "temper_" + kind), 1.25)
 	Sfx.stop_voice()
@@ -665,10 +665,10 @@ func _after_move(destination: Vector2i) -> void:
 		App.app.glitch("tear", 0.18, 0.6)
 		await board_view.rewind_to_board()
 		_refresh_hud(true)
-		_remark("You saw it undo that. My input arrived before yours. Restoring your turn.", 3.6)
+		_remark("Whoops. You get that turn back.", 3.6)
 	elif _plan.self_cascade and session.state == "playing" and Director.roll("self_cascade", n):
 		await _self_cascade()
-		_remark("That was my move. The counter rejects my input.", 3.5)
+		_remark("Sorry! Your turn.", 3.5)
 	# Short boards still show an incident on entry. Later boards repeat it
 	# after swaps, increasingly often, while the player is actually looking.
 	var cadence := maxi(1, 5 - world)
@@ -686,7 +686,7 @@ func _settle(last_cell := Vector2i.ZERO) -> void:
 		await board_view.play_shuffle(sh)
 	if session.moves_left < 0 and Director.unlocked("negative_moves", n) and not Save.beat_seen("negative"):
 		Save.mark_beat("negative")
-		_remark("The balance rolled below zero. It still accepts your input.", 3.2)
+		_remark("Oh. You can keep playing.", 3.2)
 	if session.state == "won":
 		await _win(last_cell)
 	elif session.state == "failed":
@@ -743,7 +743,7 @@ func _self_cascade() -> void:
 			await board_view.play_step(step)
 		_refresh_hud()
 		if session.goals_met():
-			_remark("My run passed the goal. The signature field is blank. Your match, please.", 4.0)
+			_remark("That's the goal. One match from you, please.", 4.0)
 			break
 		await get_tree().create_timer(0.25, false).timeout
 	_self_cascade_running = false
@@ -897,7 +897,7 @@ func _offer_takeover() -> void:
 	board_view.show_hint(_takeover_move.a, _takeover_move.b, true)
 	var line := "Previewing my input. Touch any tile to cancel."
 	if world == 6:
-		line = ["Trying my signature. Touch a tile to cancel.", "Rejected. What if I copy the delay?", "One more sample. Touch to cancel."][_refusals]
+		line = ["May I? Touch a tile to cancel.", "Once more? Touch to cancel.", "Last one. Touch to cancel."][_refusals]
 	nibs.say(line, _takeover_delay)
 
 
@@ -963,7 +963,7 @@ func _hint() -> void:
 			stage = 3
 		var thumb := board_view.get_local_mouse_position() if board_view.finger == Vector2.INF else board_view.get_global_transform().affine_inverse() * board_view.finger
 		board_view.show_phantom_hint(stage, thumb)
-		_remark("The hint read the wrong address. You can choose another move.", 3.2)
+		_remark("Oops. Ignore that arrow. Pick another pair.", 3.2)
 		return
 	var moves := session.board.find_moves()
 	if moves.is_empty():
@@ -994,7 +994,7 @@ func _ambient() -> void:
 		if world == 5 and not Save.beat_seen("clock_slip"):
 			Save.mark_beat("clock_slip")
 			var clock := Time.get_time_dict_from_system()
-			_remark("%02d:%02d. My emulator gets its time from your side." % [clock.hour, clock.minute], 3.2)
+			_remark("%02d:%02d. Is that the time where you are?" % [clock.hour, clock.minute], 3.2)
 		else:
 			_remark(Director.line(world, "idle"), 2.2)
 
@@ -1015,7 +1015,7 @@ func _win(last_cell: Vector2i, debug_win := false) -> void:
 	# Hex Rush spends the remaining moves after the goals have been met.
 	var remaining := session.moves_left
 	await get_tree().create_timer(0.3, false).timeout
-	if n > 2 and session.moves_left > 0 and not debug_win:
+	if remaining > 0 and not debug_win:
 		board_view.callout("Hex Rush!", UI.GOLD)
 		Sfx.play("orb_make", 1.2, -4.0)
 		await get_tree().create_timer(0.6, false).timeout
@@ -1050,7 +1050,7 @@ func _win(last_cell: Vector2i, debug_win := false) -> void:
 		Sfx.play("fanfare", 0.985, -3.0)
 		nibs.set_pose("celebrate", 2.0)
 		board_view.callout("Level Complete!", UI.GOLD)
-		nibs.say("Two fanfares? I sent the win sound before you won!", 3.0)
+		nibs.say("An encore! Whoops. Take a bow!", 3.0)
 		await get_tree().create_timer(2.5, false).timeout
 		Save.mark_beat("double_celebration")
 	if _plan.beat == "fake_crash" and first_clear and not Save.beat_seen("fake_crash"):
@@ -1182,7 +1182,7 @@ func _fake_crash() -> void:
 	## W3-10: the board freezes, the screen goes black, the app "relaunches".
 	Save.mark_beat("fake_crash")
 	Save.data.crash_done = true
-	nibs.say("Watchdog tripped. I tried to start the next page twice. Hold on to this screen.", 3.4)
+	nibs.say("Oh. Sorry about this. Give it a second.", 3.4)
 	await get_tree().create_timer(3.5, false).timeout
 	Sfx.silence(true)
 	Sfx.play("freeze", 1.0, 0.0, "Taps")

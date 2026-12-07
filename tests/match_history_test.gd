@@ -36,6 +36,10 @@ func run() -> void:
 	await _frames(30)
 	await _wait_for_popup()
 	check(level.session.state == "won" and level.shown_score == level.session.score, "bonus finishes at the score on the board")
+	check(level.shown_moves == 0 and level.session.moves_left == 0,
+			"Hex Rush spends all eight moves banked by the level-one win")
+	check(save.data.best["1"] == level.shown_score and save.stars_for(1) == 3,
+			"the opening board saves the three stars and score shown after Hex Rush")
 	check(save.data.match_total == level.session.board.matches_made, "win and bonus are each counted once")
 	check(save.data.matches_by_kind == level.session.board.cleared_by_kind, "the per-kind totals include the bonus")
 

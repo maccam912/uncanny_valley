@@ -26,7 +26,7 @@ func _ready() -> void:
 		decoder.shader = preload("res://scripts/shaders/tile_fault.gdshader")
 		decoder.set_shader_parameter("fault", 2)
 		art.material = decoder
-		var repair_note := UI.label("Sprite decoder restarted.\nNibs: I loaded the smile twice.", 30, UI.CREAM, UI.PLUM, 8)
+		var repair_note := UI.label("Sprite decoder restarted.\nNibs: There we go! Welcome back.", 30, UI.CREAM, UI.PLUM, 8)
 		add_child(repair_note)
 		repair_note.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
 		repair_note.offset_top = -220.0

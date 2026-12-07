@@ -75,6 +75,8 @@ func _lantern_lesson() -> void:
 		await process_frame
 	check(level.session.moves_made == 1 and level.session.goals_met() and level.session.player_matched,
 		"one touch fires the Lantern, makes a real cascade and satisfies the board")
+	check(app.has_popup() and level.shown_moves == 0 and level.session.moves_left == 0,
+		"the second board converts its eight remaining moves before showing results")
 
 
 func _orb_volley() -> void:

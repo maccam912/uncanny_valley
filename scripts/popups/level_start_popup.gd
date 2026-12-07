@@ -27,7 +27,10 @@ func build() -> void:
 			text(hint, 23)
 	text("%d moves" % def.moves, 26)
 	if Save.data.best.has(str(n)):
-		text("Best  " + UI.number(int(Save.data.best[str(n)])), 22)
+		var best := "Best  " + UI.number(int(Save.data.best[str(n)]))
+		if count < 3:
+			best += "   ·   3 stars at " + UI.number(def.stars[2])
+		text(best, 22)
 	_boosters()
 	add_button("Play!", "primary", "play", 360)
 

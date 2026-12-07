@@ -5,7 +5,7 @@ extends RefCounted
 const GRAVITY_IDS := ["rocking_cradle", "under_the_glass", "wall_floor", "ceiling_view", "inverted_reader"]
 const CLOCK_IDS := ["lost_yesterday", "wish_minute", "calendar_teeth"]
 const LINES := {
-	"rocking_cradle": "The little number goes left when you rock right. I named them the wrong way round.",
+	"rocking_cradle": "The little number goes left when you rock right. Do it again?",
 	"under_the_glass": "Face down, face up. The same shapes, even while nobody reads them.",
 	"wall_floor": "The numbers say your floor is sideways. I'll take your word for it.",
 	"ceiling_view": "For eight seconds I was looking straight up. You've picked me up again.",

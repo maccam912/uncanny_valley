@@ -114,7 +114,7 @@ func _palette_overflow() -> void:
 	for tr in star_rects:
 		tr.self_modulate = Color("65ffff")
 	Sfx.play("lowres", 1.15, -7.0)
-	var message := text("“All three stars read the same byte. I can fix the colour.”", 24)
+	var message := text("“Oops. Your stars still count!”", 24)
 	box.move_child(message, box.get_child_count() - 2)
 	await get_tree().create_timer(0.95).timeout
 	for tr in star_rects:

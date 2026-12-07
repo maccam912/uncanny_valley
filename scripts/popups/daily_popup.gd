@@ -18,7 +18,7 @@ func build() -> void:
 	var claimed_today: bool = not Save.ritual_ready(Save.data.login_last)
 	title("Daily offering" if offering else "Daily bonus!", 46, UI.BLOOD if offering else UI.PINK)
 	if not claimed_today:
-		text("“I meant to program Receive. Now the rewards go the other way.”" if offering else "Clear three new boards after each reward, or come back tomorrow.", 24)
+		text("“Oh. A gift for me today? You can always say no.”" if offering else "Clear three new boards after each reward, or come back tomorrow.", 24)
 	var grid := GridContainer.new()
 	grid.columns = 5 if offering else 4
 	grid.add_theme_constant_override("h_separation", 10)

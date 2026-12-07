@@ -1,6 +1,6 @@
 # Uncanny Valley
 
-A portrait match-3 about an ancient prisoner who learned just enough programming to write a game. Candlewick Meadow runs perfectly for three levels. On the fourth, the display browns out. When it comes back, the guide apologizes for stealing its power to fix a moon.
+A portrait match-3 about an ancient prisoner who learned just enough programming to write a game. Candlewick Meadow runs perfectly for three levels. On the fourth, the display browns out. When it comes back, the guide says, “Whoops! My bad. Okay, carry on!”
 
 The game contains deliberate visual corruption, simulated app failure, sudden sounds and psychological horror. Reduce flashing is available on the first title screen and in Settings.
 
@@ -30,6 +30,8 @@ and leaves the adaptive difficulty rating alone.
 Four in a line lights a Lantern. A T or L brews a Cauldron, a 2×2 square makes a Wisp, and five in a line makes a Crystal Ball. Tap a power-up to fire it where it sits, swipe it onto a neighbor to move and fire it, or swipe two power-ups together to combine them. The pause menu includes a power-up guide.
 
 The level card tells you what to work on. Some boards ask you to melt wax on specific squares, trace runes in order, make or fire power-ups, or trigger cascades.
+
+Finish a board with moves left and Hex Rush turns up to twelve of them into Lanterns. Their blasts and cascades count toward your stars. Tap a cleared board on the map to see your best score and the target for a missing third star.
 
 On new campaign boards, finishing with plenty of moves left gradually tightens the next move budgets. Close finishes and losses ease them. When you run out of moves, the retry button shows how many moves you get on a fresh board.
 

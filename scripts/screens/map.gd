@@ -510,7 +510,7 @@ func _beats(from: int, won: bool) -> void:
 		_scroll_to_y(door_rect.get_center().y, true)
 		await get_tree().create_timer(0.8).timeout
 		Sfx.play("lowres", 1.0, -6.0)
-		App.app.toast("11½? I told it to number these with whole numbers.", UI.CREAM, 3.4, 0.4)
+		App.app.toast("Eleven and a half? Oh. Mind the step.", UI.CREAM, 3.4, 0.4)
 		return
 	if Save.data.notify_allowed and int(Save.data.note_session) < int(Save.data.sessions) and Save.data.last_note_day != Save.today():
 		var note := "I left the cursor where you put it."

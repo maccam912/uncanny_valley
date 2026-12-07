@@ -92,11 +92,11 @@ func _process(delta: float) -> void:
 		"trailer":
 			lines = ["UNCANNY VALLEY", "Line up three little moons.", "Make a Lantern with four in a row.", "Tap it and light up a whole row!", "Five more moves coming up."]
 		"bottled_hour":
-			lines = ["BOTTLED HOUR", "Extra time for a slow computer.", "The clock gets an hour.", "You get the same frame.", "I think I sold it the minute hand."]
+			lines = ["BOTTLED HOUR", "Extra time for a slow computer.", "The clock gets an hour.", "You get the same frame.", "Oh. Still the same frame. Sorry!"]
 		"dream_polish":
-			lines = ["DREAM POLISH", "A clean colour with every coat.", "Today's colour is 256.", "The box only holds 255.", "I will paint the rest by hand."]
+			lines = ["DREAM POLISH", "A clean colour with every coat.", "Today's colour is 256.", "Does that look pink to you?", "Oops. Mind the wet paint."]
 		"empty_room":
-			lines = ["Available ad space", "IMAGE BUFFER EMPTY", "I left space for an advertiser.", "Nobody could reach my address.", "I'll give you the moves anyway."]
+			lines = ["Available ad space", "IMAGE BUFFER EMPTY", "Hello?", "Oh. Just us, then.", "You still get the moves."]
 		"loopback":
 			lines = ["Playback  /  local input", "Three moons. A perfect move.", "Witness address equals author.", "Rejected. Every time.", "Five more moves. Will you try?"]
 	var idx := clampi(int(_t / LENGTH * lines.size()), 0, lines.size() - 1)

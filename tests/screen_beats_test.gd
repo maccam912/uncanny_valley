@@ -91,7 +91,7 @@ func _entry_incidents() -> void:
 		else:
 			var authored: Dictionary = director.incident(n)
 			check(fault.serial == 1 and fault.mark == authored.mark and level.nibs.bubble_label.text == authored.line,
-				"entry fault and matching explanation appear before the first swap on %d" % n)
+				"entry fault and Nibs's reaction appear before the first swap on %d" % n)
 			if n in [4, 7]:
 				check(fault._tiles.is_empty() and fault.reveal == 0.0, "the opening dropout recovers before the guide apologizes on %d" % n)
 			else:
@@ -99,6 +99,8 @@ func _entry_incidents() -> void:
 					"the visible fault is applied to a real tile, including in reduced mode on %d" % n)
 		if n == 28:
 			level.def.goals = [{"type": "score", "target": 999999}]
+			# The recurring display fault follows a move that stays on the board.
+			level._plan.undo = false
 			_swap()
 			await _until(func(): return level._playing, "the late match settles")
 			check(fault.serial >= 2, "late faults recur during active play")

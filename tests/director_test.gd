@@ -25,7 +25,7 @@ func run() -> void:
 			for id in director.FIRST:
 				check(not director.unlocked(id, n), "board %d keeps %s off" % [n, id])
 		else:
-			check(entry.has("effect") and entry.has("line") and entry.has("mark"), "board %d has a visible fault and its own explanation" % n)
+			check(entry.has("effect") and entry.has("line") and entry.has("mark"), "board %d has a visible fault and a line for Nibs" % n)
 			check(director.ambient_rate(n) >= director.ambient_rate(n - 1), "fault rate accumulates at board %d" % n)
 		check(director.tip_for_level(n) == director.FIRST_TIP[n - 1], "the first visit loads the clue authored for board %d" % n)
 
@@ -127,7 +127,7 @@ func _nibs_lines(director, save) -> void:
 
 func _rapid_swaps() -> void:
 	# The player starts as soon as input opens. They can still see the exact
-	# fault and hear its interpretation on every post-tutorial board.
+	# fault and hear Nibs react on every post-tutorial board.
 	var app = load("res://main.tscn").instantiate()
 	root.add_child(app)
 	for n in [1, 2, 3, 4, 8, 17, 24, 30]:
@@ -142,7 +142,7 @@ func _rapid_swaps() -> void:
 		if n > 3:
 			var incident: Dictionary = root.get_node("Director").incident(n)
 			check(level.board_view.fault.mark == incident.mark and level.nibs.bubble_label.text == incident.line,
-					"the mark and the spoken interpretation agree on board %d" % n)
+					"the authored mark and reaction appear on board %d" % n)
 		if n == 2:
 			var at := Levels.LESSON_LANTERN
 			var session: LevelSession = level.session

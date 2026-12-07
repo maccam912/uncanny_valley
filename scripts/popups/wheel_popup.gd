@@ -126,7 +126,7 @@ func _do_spin() -> void:
 	bump.tween_property(l, "scale", Vector2(1.5, 1.5), 0.15)
 	bump.tween_property(l, "scale", Vector2.ONE, 0.3)
 	if _blank > 0 and target == LAST:
-		message += "\nOnly this address still reads." if _blank >= 7 else "\nI saved over the other prizes."
+		message += "\nThat one again. Congratulations!" if _blank >= 7 else "\nOops. You can keep the prize!"
 	if int(prize[1]) > 0:
 		Sfx.play("coin")
 	_spin.hide()

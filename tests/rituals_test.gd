@@ -214,7 +214,7 @@ func _reward_cadence() -> void:
 	popup._do_spin()
 	await _frames(300)
 	var prize: Label = popup._prize_label
-	check(prize.is_visible_in_tree() and prize.text == "+200 coins!\nI saved over the other prizes.", "the forced 200 and its aside appear on two lines in one label")
+	check(prize.is_visible_in_tree() and prize.text == "+200 coins!\nOops. You can keep the prize!", "the forced 200 and its aside appear on two lines in one label")
 	check(prize.get_global_rect().position.y >= popup._wheel.get_global_rect().end.y and prize.get_global_rect().end.y <= popup._dismiss.get_global_rect().position.y, "the wheel, payout and Close button occupy separate rows")
 	check(not popup._spin.visible and app.toast_root.get_child_count() == 0, "the result replaces Spin without creating overlapping toasts")
 	await _frames(150)
