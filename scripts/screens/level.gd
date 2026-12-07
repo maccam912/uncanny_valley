@@ -35,7 +35,8 @@ var _hinted := false
 var _over := false
 var _playing := false
 var _ambient_clock := 0.0
-var _fault_quiet := 0.0
+var _was_readable := true
+var _lost_picture := false
 var _plan := {}
 var _extra_moves_used := false
 var _booster_used := false
@@ -319,9 +320,6 @@ func _start() -> void:
 	await board_view.intro_drop(n == Director.FIRST.upward_refill)
 	var line := ""
 	if not _incident.is_empty():
-		# The loading card belongs to an older, cleaner frame. Start losing
-		# the scanout only after the actual playfield has reached the display.
-		App.app.start_decoder_cycle()
 		board_view.show_fault(_incident)
 		if n in [4, 7]:
 			await App.app.decoder_dropout(n)
@@ -336,8 +334,7 @@ func _start() -> void:
 			Sfx.play("tap", 1.0, -4.0)
 			await get_tree().create_timer(0.17, false).timeout
 			Sfx.play("tap", 0.88, -6.0)
-		# The apology follows the recovered screen; other symptoms hold a
-		# moment so the player sees what the guide is talking about.
+		# Give the player a moment to see the fault Nibs is reacting to.
 		if n not in [4, 7]:
 			await get_tree().create_timer(0.45, false).timeout
 		line = _incident.line
@@ -356,6 +353,7 @@ func _start() -> void:
 		_dialogue_hold = 4.5
 	else:
 		line = "When falling pieces match again, you get a cascade!"
+	App.app.start_decoder_cycle()
 	nibs.say(line, maxf(4.0, _dialogue_hold))
 	Save.data.left_mid_level = false
 	board_view.input_enabled = true
@@ -368,7 +366,7 @@ func _point_to_power(pos: Vector2i) -> void:
 
 
 func _teach_available_power() -> bool:
-	if _dialogue_hold > 0.0 or session.goals_met() or (_readback_plea != "" and not _readback_shown):
+	if _dialogue_hold > 0.0 or session.goals_met() or (_lost_picture and _readback_plea != "" and not _readback_shown):
 		return false
 	for pos: Vector2i in board_view.grid:
 		var tile := board_view.view_at(pos)
@@ -464,6 +462,8 @@ func _loading_card() -> void:
 	UI.pop_in(art)
 	# Long enough to read the tip at a relaxed pace; a tap moves on sooner.
 	var hold := clampf(1.6 + 0.045 * tip.text.length(), 2.4, 4.0)
+	if n >= 4:
+		hold += App.app.display_signal.TIP_BURST_SECONDS
 	var shown_at := Time.get_ticks_msec() / 1000.0
 	var skip := [false]
 	card.gui_input.connect(func(e: InputEvent) -> void:
@@ -668,13 +668,7 @@ func _after_move(destination: Vector2i) -> void:
 		_remark("Whoops. You get that turn back.", 3.6)
 	elif _plan.self_cascade and session.state == "playing" and Director.roll("self_cascade", n):
 		await _self_cascade()
-		_remark("Sorry! Your turn.", 3.5)
-	# Short boards still show an incident on entry. Later boards repeat it
-	# after swaps, increasingly often, while the player is actually looking.
-	var cadence := maxi(1, 5 - world)
-	if not _incident.is_empty() and not showing_beat and session.moves_made > 0 and session.moves_made % cadence == 0:
-		board_view.show_fault(_incident, destination)
-		_fault_quiet = 0.0
+		_remark("I caught the pieces. Your turn." if n >= 17 else "Sorry! Your turn.", 3.5)
 	await _settle(destination)
 
 
@@ -815,11 +809,12 @@ func _process(delta: float) -> void:
 		if _takeover_delay <= 0.0:
 			_play_takeover_move()
 		return
-	if world >= 4 and _playing and not board_view.busy:
-		_fault_quiet += delta
-		if _fault_quiet >= 18.0 - 2.0 * world:
+	var readable := App.app.decoder_readable()
+	if not readable and _was_readable:
+		_lost_picture = true
+		if _playing and not board_view.busy and not _incident.is_empty():
 			board_view.show_fault(_incident, board_view.grid.keys().pick_random())
-			_fault_quiet = 0.0
+	_was_readable = readable
 	Director.tick(n, delta)
 	_ambient_clock += delta
 	if _ambient_clock >= 1.0:
@@ -854,7 +849,7 @@ func _update_readback() -> void:
 	var readable := App.app.decoder_readable()
 	if n >= 26:
 		board_heading.text = "INPUT LIVE   ·   FRAME SYNC" if readable else "INPUT LIVE   ·   NO SYNC"
-	if not readable or _readback_shown or _dialogue_hold > 0.0 or board_view.busy or board_view.pressing:
+	if not readable or not _lost_picture or _readback_shown or _dialogue_hold > 0.0 or board_view.busy or board_view.pressing:
 		return
 	_readback_shown = true
 	var plea := _readback_plea
@@ -1182,7 +1177,7 @@ func _fake_crash() -> void:
 	## W3-10: the board freezes, the screen goes black, the app "relaunches".
 	Save.mark_beat("fake_crash")
 	Save.data.crash_done = true
-	nibs.say("Oh. Sorry about this. Give it a second.", 3.4)
+	nibs.say("I'm saving your board. If the screen goes black, wait for me.", 3.4)
 	await get_tree().create_timer(3.5, false).timeout
 	Sfx.silence(true)
 	Sfx.play("freeze", 1.0, 0.0, "Taps")

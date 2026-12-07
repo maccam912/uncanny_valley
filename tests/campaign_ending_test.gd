@@ -36,10 +36,10 @@ func _play_final_board() -> void:
 		await process_frame
 	var initial_board := session.board.save_state()
 	var recovery_windows := 0
-	var was_readable := false
+	var was_readable: bool = app.decoder_readable()
 	# Let the display fail and recover more than once. The old timestamp,
 	# a damaged frame or an assisted swap must never sign the last page.
-	for frame in 1800:
+	for frame in 3000:
 		var readable: bool = app.decoder_readable()
 		if readable and not was_readable:
 			recovery_windows += 1

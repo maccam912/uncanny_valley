@@ -1,10 +1,9 @@
 extends CanvasLayer
-## Scan-out happens after every game canvas, including Nibs's dialogue.
-## The final chapter can keep reacquiring the picture for as long as it takes.
+## Corrupt the final composite, including dialogue, loading tips and the map.
 
-const CYCLE := 8.2
-const READBACK_START := 4.75
-const READBACK_END := 7.85
+const CLEAR_SECONDS := 12.0
+const BURST_SECONDS := 2.2
+const TIP_BURST_SECONDS := 1.1
 
 var copy := BackBufferCopy.new()
 var output := ColorRect.new()
@@ -34,7 +33,8 @@ func set_page(n: int, map_screen: bool) -> void:
 	page = n
 	on_map = map_screen
 	in_play = false
-	elapsed = 0.0
+	# Catch the arrival of a new map or loading card, then let it settle.
+	elapsed = CLEAR_SECONDS - 0.45
 	dropout_time = 0.0
 	dropout_duration = 0.0
 	decoder.set_shader_parameter("page_seed", float(n))
@@ -49,8 +49,15 @@ func start_play() -> void:
 
 
 func readable() -> bool:
-	var t := fmod(elapsed, CYCLE)
-	return dropout_time <= 0 and (page < 23 or (t >= READBACK_START and t <= READBACK_END))
+	return dropout_time <= 0.0 and (page < 4 or _burst_time() < 0.0)
+
+
+func _burst_duration() -> float:
+	return BURST_SECONDS if in_play or on_map else TIP_BURST_SECONDS
+
+
+func _burst_time() -> float:
+	return fmod(elapsed, CLEAR_SECONDS + _burst_duration()) - CLEAR_SECONDS
 
 
 func dropout(n: int) -> void:
@@ -62,7 +69,7 @@ func dropout(n: int) -> void:
 	dropout_time = dropout_duration
 	Sfx.play("glitch", 0.82 if n == 4 else 0.67, -7.0)
 	_refresh()
-	# The apology follows the recovered frame even after a pause or focus loss.
+	# The entry line follows the recovered frame even after a pause or focus loss.
 	while page == n and dropout_time > 0.0:
 		await get_tree().process_frame
 
@@ -75,38 +82,40 @@ func _process(delta: float) -> void:
 
 
 func _refresh() -> void:
+	if App.app.screen_beat_active():
+		_set_damage(0.0)
+		return
 	var reduced: bool = Save.setting("reduce_flash")
 	var strength := 0.0
-	var mix_back := 0.0
+	var opacity := 0.0
 	var early_fault := 0.0
-	if page >= 9:
-		var base := lerpf(0.09, 1.0, pow(float(page - 9) / (Levels.COUNT - 9), 1.70))
-		var t := fmod(elapsed, CYCLE)
-		var relock := smoothstep(4.0, READBACK_START, t) * (1.0 - smoothstep(READBACK_END, CYCLE, t))
-		# In readback, the picture lines up again but some chroma is still lost.
-		strength = base * lerpf(1.0, 0.24, relock)
-		if reduced:
-			strength = base * 0.49
-			# Crossfade a stationary damaged frame into the live feed.
-			mix_back = relock * 0.68
-		if on_map:
-			strength *= 0.68
-		elif not in_play:
-			strength *= 0.30
-	if dropout_time > 0:
-		var t := 1.0 - dropout_time / dropout_duration
-		var envelope := smoothstep(0.0, 0.14, t) * (1.0 - smoothstep(0.67, 1.0, t))
-		strength = maxf(strength, envelope * (0.45 if reduced else 0.94))
-		early_fault = envelope * (0.28 if reduced else 1.0)
+	var t := _burst_time()
+	if page >= 4 and t >= 0.0:
+		strength = lerpf(0.14, 1.0, pow(float(page - 4) / (Levels.COUNT - 4), 1.4))
+		var duration := _burst_duration()
+		opacity = smoothstep(0.0, 0.12, t) * (1.0 - smoothstep(duration - 0.24, duration, t))
+	if dropout_time > 0.0:
+		var progress := 1.0 - dropout_time / dropout_duration
+		early_fault = smoothstep(0.0, 0.14, progress) * (1.0 - smoothstep(0.67, 1.0, progress))
+		strength = maxf(strength, 0.94)
+		opacity = maxf(opacity, early_fault)
+		t = dropout_duration - dropout_time
+	if reduced:
+		opacity *= 0.45
+		strength *= 0.65
+		early_fault *= 0.35
 	if App.app.has_popup():
 		# Players can still operate pause/settings while the board is offline.
 		early_fault = 0.0
 		var popup := App.app.popup_root.get_child(-1)
-		strength = minf(strength, 0.40 if popup is Results else 0.18)
-	decoder.set_shader_parameter("mix_back", mix_back)
+		opacity = minf(opacity, 0.40 if popup is Results else 0.18)
+	# Hold each corruption pattern across several rendered frames. Reduced
+	# flashing keeps one stationary pattern for the entire pulse.
+	var packet := floorf(elapsed / (CLEAR_SECONDS + _burst_duration())) * 7.0 + floorf(maxf(t, 0.0) * 2.5)
+	decoder.set_shader_parameter("packet_index", 0.0 if reduced else packet)
+	decoder.set_shader_parameter("opacity", opacity)
 	decoder.set_shader_parameter("early_fault", early_fault)
-	decoder.set_shader_parameter("scan_time", 0.0 if reduced else elapsed)
-	_set_damage(strength)
+	_set_damage(strength if opacity > 0.001 else 0.0)
 
 
 func _set_damage(strength: float) -> void:

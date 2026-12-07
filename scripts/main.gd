@@ -275,6 +275,10 @@ func glitch(kind: String, seconds := 0.4, strength := 1.0) -> void:
 	if bool(Save.setting("reduce_flash")) or screen_beat_active():
 		# Keep the scripted sound and persistent world tint, not the flash.
 		return
+	# Ambient cues and rewind effects can join a decoder burst. Keep the
+	# intervening board time available to read and plan a move.
+	if kind in ["lowres", "tear"] and display_signal.in_play and display_signal.page >= 9 and decoder_readable():
+		return
 	if _glitch_tween and _glitch_tween.is_valid():
 		_glitch_tween.kill()
 	glitch_rect.visible = true
@@ -324,6 +328,8 @@ func _restore_tint() -> void:
 		glitch_mat.set_shader_parameter("true_palette", _persistent_tint)
 		glitch_mat.set_shader_parameter("vignette", _persistent_tint)
 	if finished_beat:
+		if display_signal.in_play:
+			display_signal.start_play()
 		screen_beat_finished.emit()
 
 

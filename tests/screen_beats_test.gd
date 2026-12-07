@@ -18,6 +18,7 @@ func run() -> void:
 
 	app = load("res://main.tscn").instantiate()
 	root.add_child(app)
+	await _map_and_loading_signal()
 	await _entry_incidents()
 	# An existing player can see an earlier beat by replaying its board.
 	save._restore({"unlocked": 24, "cleared": range(1, 24)})
@@ -80,6 +81,25 @@ func run() -> void:
 	root.get_node("Sfx").shutdown()
 
 
+func _map_and_loading_signal() -> void:
+	var signal_layer = app.display_signal
+	save.data.unlocked = 28
+	app.go("map", {}, false)
+	await create_timer(0.8).timeout
+	check(signal_layer.output.visible, "the map route shares the decoder burst on arrival")
+	var map_peak: float = signal_layer.decoder.get_shader_parameter("damage")
+	await create_timer(2.0).timeout
+	check(not signal_layer.output.visible, "the path becomes readable for navigation")
+	app.go("level", {"n": 28}, false)
+	await create_timer(0.8).timeout
+	check(not app.screen._playing and signal_layer.output.visible, "the decoder reaches the loading tip")
+	check(is_equal_approx(signal_layer.decoder.get_shader_parameter("damage"), map_peak), "the path and tip show the same peak damage")
+	await create_timer(1.0).timeout
+	check(not app.screen._playing and not signal_layer.output.visible, "the tip recovers while the card is still up")
+	await _until(func(): return app.screen._playing, "the loading card gives way to the board")
+	save.data.unlocked = 1
+
+
 func _entry_incidents() -> void:
 	var director = root.get_node("Director")
 	for n in range(1, Levels.COUNT + 1):
@@ -99,11 +119,24 @@ func _entry_incidents() -> void:
 					"the visible fault is applied to a real tile, including in reduced mode on %d" % n)
 		if n == 28:
 			level.def.goals = [{"type": "score", "target": 999999}]
-			# The recurring display fault follows a move that stays on the board.
+			# A move in the clear interval must not summon another row fault.
 			level._plan.undo = false
 			_swap()
 			await _until(func(): return level._playing, "the late match settles")
-			check(fault.serial >= 2, "late faults recur during active play")
+			check(fault.serial == 1 and app.decoder_readable(), "the player gets a clear look after a late swap")
+			while app.display_signal.elapsed < 11.9:
+				if app.display_signal.output.visible or not app.decoder_readable():
+					check(false, "the late board stays clear for a full planning interval")
+					break
+				await process_frame
+			await _until(func(): return fault.serial == 2, "the next decoder burst also corrupts a row")
+			check(not app.decoder_readable() and level.board_view.input_enabled, "input stays live during damage")
+			await create_timer(0.5).timeout
+			var material: ShaderMaterial = app.display_signal.decoder
+			check(float(material.get_shader_parameter("opacity")) <= 0.45 and material.get_shader_parameter("packet_index") == 0.0,
+				"Reduce flashing uses a translucent stationary packet pattern")
+			await create_timer(2.0).timeout
+			check(app.decoder_readable() and not app.display_signal.output.visible, "the decoder releases the whole display")
 	save.set_setting("reduce_flash", false)
 
 
