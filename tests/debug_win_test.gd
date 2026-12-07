@@ -14,11 +14,8 @@ func run() -> void:
 	check(save.data.win_streak == 1 and save.data.challenge_rating == 0,
 			"the shortcut awards one win and leaves the challenge rating alone")
 
-	save._restore({"ending": "out"})
-	await _clear_from_pause({"round": 1}, false)
-	check(save.data.postgame_round == 2 and int(save.data.postgame_stars.get("1", 0)) >= 1,
-			"the mouse shortcut advances the postgame round")
-	check(save.data.cleared.is_empty(), "a postgame shortcut leaves campaign progress alone")
+	await _clear_from_pause({"n": 28}, false)
+	check(save.is_cleared(28) and save.data.unlocked == 30, "the mouse shortcut can replay a board")
 	app.queue_free()
 	await process_frame
 	root.get_node("Sfx").shutdown()

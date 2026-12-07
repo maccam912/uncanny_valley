@@ -9,13 +9,13 @@ func run() -> void:
 	var director = root.get_node("Director")
 	var save = root.get_node("Save")
 	check(director.lucky_drops(6) == 0 and director.lucky_drops(7) == 5, "the first streak opens on board seven")
-	save._restore({"unlocked": 54, "cleared": range(1, 54)})
-	check(director.lucky_drops(52) == 8, "a returning player can see the streak on the next board")
+	save._restore({"unlocked": 29, "cleared": range(1, 29)})
+	check(director.lucky_drops(26) == 8, "a returning player can see the streak on the next board")
 	_check_generation()
 
 	app = load("res://main.tscn").instantiate()
 	root.add_child(app)
-	app.go("level", {"n": 52}, false)
+	app.go("level", {"n": 26}, false)
 	var level = app.screen
 	while not level._playing:
 		await process_frame
@@ -38,9 +38,9 @@ func run() -> void:
 			break
 		await process_frame
 	check(landings > 0 and save.beat_seen("eye_refill") and level.session.moves_made == 1, "a single winning move still shows the eye refill")
-	check(director.lucky_drops(52) == 0 and director.lucky_drops(54) == 8, "later returns respect quiet boards and fixed repeats")
+	check(director.lucky_drops(26) == 0 and director.lucky_drops(29) == 8, "later returns respect quiet boards and fixed repeats")
 	save._restore({"ending": "out"})
-	check(director.lucky_drops(54) == 0, "postgame disables the streak")
+	check(director.lucky_drops(29) == 0, "terminal state disables the streak")
 	app.queue_free()
 	await process_frame
 

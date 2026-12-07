@@ -216,8 +216,8 @@ func ambience(name: String, second := "", second_db := -40.0) -> void:
 	_amb2.volume_db = second_db
 
 
-func skip_bar(fill_with_breath := false) -> void:
-	## The world loop drops a bar. Later, a breath fills the gap.
+func skip_bar(repeat_sample := false) -> void:
+	## The music buffer loses a bar. Later, a clipped sample fills the gap.
 	if not _music_a.playing or Time.get_ticks_msec() < _bar_skip_until:
 		return
 	var bar: float = {"w3": 2.4, "w4": 3.0, "w5": 3.0, "w6": 3.0}.get(current_music, 0.0)
@@ -234,8 +234,8 @@ func skip_bar(fill_with_breath := false) -> void:
 	# Leave the transport running: the missing measure really disappears.
 	var db := p.volume_db
 	p.volume_db = -80.0
-	if fill_with_breath:
-		play("breath", 1.0, -2.0)
+	if repeat_sample:
+		play("lowres", 0.72, -7.0)
 	await get_tree().create_timer(bar).timeout
 	if generation == _music_generation:
 		p.volume_db = db

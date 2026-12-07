@@ -27,6 +27,16 @@ var world := 1
 static var _checker_mat: ShaderMaterial
 
 
+static func power_name(type: int) -> String:
+	match type:
+		S.LINE_H, S.LINE_V: return "Lantern"
+		S.BOMB: return "Cauldron"
+		S.WISP: return "Wisp"
+		S.ORB: return "Crystal Ball"
+		S.HAND: return "Cursor"
+	return ""
+
+
 func setup(d: Dictionary, p_cell: float, p_world := 1) -> void:
 	id = d.id
 	kind = d.kind
@@ -76,6 +86,9 @@ func _draw() -> void:
 		if rt != null and special == S.NONE:
 			draw_texture_rect(rt, r.grow(-cell * 0.04), false)
 			return
+	if special != S.NONE:
+		draw_arc(Vector2.ZERO, cell * 0.44, 0, TAU, 40, UI.PLUM, cell * 0.08, true)
+		draw_arc(Vector2.ZERO, cell * 0.44, 0, TAU, 40, UI.GOLD, cell * 0.032, true)
 	if special == S.ORB:
 		var orb := Art.tex("board/specials/crystal_ball_firing" if state == "pop" else "board/specials/crystal_ball_idle")
 		var pulse := 1.0 + 0.04 * sin(alive * 4.0 + phase)
@@ -87,19 +100,20 @@ func _draw() -> void:
 		var frame := Art.tex("board/charms/letter_frame")
 		if frame != null:
 			draw_texture_rect(frame, r.grow(cell * 0.02), false)
-	if special == S.HAND:
-		_draw_hand(r, false)
 	var tile_rect := r if letter == "" else r.grow(-cell * 0.14)
 	if special == S.BOMB:
 		var pulse := 0.5 + 0.5 * sin(alive * 5.0 + phase)
 		draw_circle(Vector2.ZERO, half * (0.86 + 0.06 * pulse), Color(1.0, 0.55, 0.85, 0.28 + 0.18 * pulse))
 		draw_arc(Vector2.ZERO, half * (0.9 + 0.05 * pulse), 0, TAU, 40, Color(1.0, 0.85, 0.4, 0.9), 4.0, true)
-	if special in [S.WISP, S.BOMB]:
+	if special in [S.WISP, S.BOMB, S.LINE_H, S.LINE_V, S.HAND]:
 		var body_rect := r
 		if special == S.WISP:
 			body_rect.position.y += 0.025 * cell * sin(alive * 4.0 + phase)
-		var path := "board/specials/wisp" if special == S.WISP else "board/specials/cauldron"
-		draw_texture_rect(Art.tex(path), body_rect, false)
+		match special:
+			S.WISP: draw_texture_rect(Art.tex("board/specials/wisp"), body_rect, false)
+			S.BOMB: draw_texture_rect(Art.tex("board/specials/cauldron"), body_rect, false)
+			S.HAND: draw_cursor(self, body_rect, hand_frame)
+			_: draw_texture_rect(Art.tex("board/specials/lantern_idle"), body_rect.grow(-cell * 0.055), false)
 		# Keep the original symbol legible for color matching and crystal balls.
 		tile_rect = Rect2(half * 0.04, half * 0.04, cell * 0.46, cell * 0.46)
 		draw_circle(tile_rect.get_center(), tile_rect.size.x * 0.49, UI.PLUM)
@@ -131,8 +145,6 @@ func _draw() -> void:
 			draw_texture_rect(iris, Rect2(tile_rect.position + off, tile_rect.size), false)
 	if special == S.LINE_H or special == S.LINE_V:
 		_draw_lantern(r)
-	if special == S.HAND:
-		_draw_hand(r, true)
 	if letter != "":
 		var lt := Art.tex("board/charms/letter_" + letter.to_lower())
 		if lt != null:
@@ -168,23 +180,18 @@ func _draw_lantern(r: Rect2) -> void:
 			base1 = Vector2(-half * 0.2, side * half * 0.62)
 			base2 = Vector2(half * 0.2, side * half * 0.62)
 		draw_colored_polygon(PackedVector2Array([tip, base1, base2]), glow)
-	var lantern := Art.tex("board/specials/lantern_firing" if state == "pop" else "board/specials/lantern_idle")
-	if lantern != null:
-		draw_texture_rect(lantern, Rect2(half * 0.08, half * 0.02, cell * 0.48, cell * 0.48), false)
 
 
-func _draw_hand(r: Rect2, front: bool) -> void:
-	var frames := ["01_open", "02_reach", "03_curl", "04_claw", "05_closed"]
-	var hand := Art.tex("board/specials/hand_grab/" + frames[clampi(hand_frame - 1, 0, 4)])
-	if hand == null:
-		return
-	var half := cell / 2.0
-	var hr := Rect2(-half * 0.95, -half * 0.55, cell * 0.95, cell * 1.25)
-	if front:
-		# Only the fingertips curl over the front of the tile.
-		draw_texture_rect_region(hand, Rect2(hr.position, Vector2(hr.size.x, hr.size.y * 0.45)), Rect2(0, 0, 512, 512 * 0.45), Color(1, 1, 1, 0.92))
-	else:
-		draw_texture_rect(hand, hr, false)
+static func draw_cursor(canvas: CanvasItem, r: Rect2, frame := 1) -> void:
+	# The delete tool is an application cursor drawn on the grid.
+	var points := PackedVector2Array()
+	var shift := Vector2(0.01 * (frame - 1), 0.0)
+	for uv in [Vector2(0.21, 0.09), Vector2(0.81, 0.53), Vector2(0.56, 0.56),
+			Vector2(0.69, 0.83), Vector2(0.54, 0.90), Vector2(0.40, 0.64), Vector2(0.23, 0.82)]:
+		points.append(r.position + r.size * (uv + shift))
+	canvas.draw_colored_polygon(points, UI.MINT)
+	points.append(points[0])
+	canvas.draw_polyline(points, UI.PLUM, r.size.x * 0.055, true)
 
 
 func _draw_checker(rect: Rect2) -> void:

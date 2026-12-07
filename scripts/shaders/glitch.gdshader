@@ -1,5 +1,5 @@
 shader_type canvas_item;
-// Full-screen costume slips: low-res drop, the true palette, chromatic tearing.
+// Scanline displacement, reduced precision, and a misaddressed colour table.
 uniform sampler2D screen_tex : hint_screen_texture, filter_nearest;
 uniform float block = 1.0;
 uniform float aberration = 0.0;
@@ -24,9 +24,10 @@ void fragment() {
 	}
 	vec2 off = vec2(aberration / screen_size.x, 0.0);
 	vec4 c = vec4(texture(screen_tex, uv + off).r, texture(screen_tex, uv).g, texture(screen_tex, uv - off).b, 1.0);
-	float l = dot(c.rgb, vec3(0.299, 0.587, 0.114));
-	vec3 truec = mix(vec3(0.03, 0.008, 0.012), vec3(0.58, 0.03, 0.07), smoothstep(0.08, 0.85, l));
-	c.rgb = mix(c.rgb, truec, true_palette);
+	vec3 bytes = floor(c.rgb * 255.0 + 0.5);
+	vec3 mask = vec3(32.0, 64.0, 32.0);
+	vec3 flipped = (bytes + mask * (1.0 - 2.0 * mod(floor(bytes / mask), 2.0))) / 255.0;
+	c.rgb = mix(c.rgb, flipped.gbr, true_palette);
 	float d = distance(SCREEN_UV, vec2(0.5));
 	c.rgb *= 1.0 - vignette * smoothstep(0.3, 0.75, d);
 	COLOR = c;

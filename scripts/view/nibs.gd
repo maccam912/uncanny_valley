@@ -1,7 +1,6 @@
 class_name NibsView
 extends Control
-## Nibs, the face it wears. One rig, a texture set per world, and the same idle
-## loop everywhere so changes read as changes. One new tell per world.
+## The guide is an app sprite. Later pages lose more of its decoded picture.
 
 var world := 1
 var pose := "idle"
@@ -10,9 +9,6 @@ var _pose_until := 0.0
 var _blink := 0.0
 var _next_blink := 3.0
 var _talk_until := 0.0
-var sweating := 0.0  # W4: sweats while the player is losing
-var rip_stage := 1  # W5
-var missing_eye := false
 var finger := Vector2.INF
 var _hop := -1.0   # Seconds into the current hop; negative when standing.
 
@@ -29,7 +25,6 @@ const HOP_KEYS := [
 	[0.70, 1.00],
 ]
 const HOP_HEIGHT := 36.0
-var fixed_portrait: Texture2D
 var bubble: PanelContainer
 var bubble_label: Label
 var _bubble_tween: Tween
@@ -40,18 +35,6 @@ var anger := 0.0  # 1 while its temper shows through; snaps back to 0
 var _anger_until := 0.0
 var _calm_style: StyleBoxFlat
 var _angry_style: StyleBoxFlat
-
-# Eye centres and radii in the 576x544 texture of each world's face. The
-# temper draws over them: black eyes, red pinpoints, a heavy brow, teeth.
-const EYES := {
-	1: [Vector3(199, 215, 62), Vector3(356, 236, 45)],
-	2: [Vector3(206, 223, 60), Vector3(355, 244, 44)],
-	3: [Vector3(203, 225, 62), Vector3(356, 247, 46)],
-	4: [Vector3(203, 218, 60), Vector3(357, 240, 46)],
-	5: [Vector3(200, 215, 62), Vector3(362, 238, 45)],
-	6: [Vector3(215, 235, 48), Vector3(344, 250, 40)],
-}
-
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -78,10 +61,12 @@ func _ready() -> void:
 	bubble.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(bubble)
 	resized.connect(_place_bubble)
+	bubble.resized.connect(_place_bubble)
 
 
 func set_world(w: int) -> void:
 	world = clampi(w, 1, 6)
+	material = Art.decode_material(world)
 	queue_redraw()
 
 
@@ -116,28 +101,13 @@ func _draw() -> void:
 	var bob := sin(t * 2.2) * 5.0
 	var hop := _hop_shape(_hop)
 	var squash: float = hop.y
-	var breath := 1.0
-	if w >= 4 and w <= 5:
-		breath = 1.0 + 0.022 * sin(t * 1.4)  # W4: a breathing idle
 	var origin := Vector2((box.x - draw_size.x) / 2.0, box.y - draw_size.y + bob - hop.x)
-	var sc := Vector2(1.0 / squash, squash * breath)
-	if anger > 0.0:
-		# It leans in, too big, and can't hold still.
-		sc *= 1.0 + 0.16 * anger
-		origin += Vector2(randf_range(-5, 5), randf_range(-4, 4)) * anger
+	var sc := Vector2(1.0 / squash, squash)
+	if anger > 0.0 and not Save.setting("reduce_flash"):
+		origin.x += 5.0
 	var pivot := Vector2(box.x / 2.0, box.y)
 	draw_set_transform(pivot + (origin - pivot) * sc, 0.0, sc)
 	var r := Rect2(Vector2.ZERO, draw_size)
-	if fixed_portrait != null:
-		draw_texture_rect(fixed_portrait, r, false)
-		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-		return
-	if w == 3:
-		# The shadow is taller than it is.
-		var sh := Art.tex("characters/nibs/world_03_vinyl/oversized_shadow")
-		if sh != null:
-			var ss := draw_size.x / 576.0
-			draw_texture_rect(sh, Rect2(Vector2(draw_size.x * 0.12, -draw_size.y * 0.42), Vector2(576, 768) * ss * 1.0), false, Color(1, 1, 1, 0.4))
 	match w:
 		1:
 			_draw_sticker(r)
@@ -162,82 +132,14 @@ func _draw() -> void:
 				var hem := Rect2(patch.position * s, patch.size * s)
 				hem.position.y += s * 2.0 * sin(t * 24.0)
 				draw_texture_rect_region(body, hem, patch)
-		3:
-			var p := "idle"
-			if missing_eye:
-				p = "missing_eye"
-			elif pose in ["cheer", "celebrate", "laugh"]:
-				p = "laugh"
-			draw_texture_rect(Art.nibs(3, p), r, false)
-		4:
-			draw_texture_rect(Art.nibs(4, "idle"), r, false)
-			if sweating > 0.0:
-				var sw := Art.tex("characters/nibs/world_04_skin/sweat")
-				if sw != null:
-					draw_texture_rect(sw, r, false, Color(1, 1, 1, sweating))
-		5:
-			var under := Art.tex("characters/nibs/world_05_seams/underlayer")
-			var rip := Art.tex("characters/nibs/world_05_seams/rip_%02d" % clampi(rip_stage, 1, 3))
-			if under != null:
-				draw_texture_rect(under, r, false)
-			if rip != null:
-				# The face keeps forming words just after the voice stops.
-				var speaking := Time.get_ticks_msec() / 1000.0 < _talk_until + 0.45
-				var skin := 0.93 - 0.16 * pow(sin(t * 6.0), 2) if speaking else 0.98
-				draw_texture_rect(rip, r, false, Color(1, 1, 1, skin))
-		6:
-			var mask := Art.nibs(6, "idle")
-			var jitter := Vector2(randf_range(-1, 1), randf_range(-1, 1)) * (2.0 if not Save.setting("reduce_flash") and fmod(t, 4.0) < 0.2 else 0.0)
-			draw_texture_rect(mask, Rect2(r.position + jitter, r.size), false)
-	if w == 6:
-		var words := "let me out."
-		for i in words.length():
-			if words[i] == " ":
-				continue
-			var a := PI + i * PI / (words.length() - 1)
-			var pos := r.get_center() + Vector2(cos(a), sin(a)) * draw_size.x * 0.42
-			draw_texture_rect(Art.tex(Art.glyph_path(words[i])), Rect2(pos, Vector2.ONE * draw_size.x * 0.09), false)
+		_:
+			draw_texture_rect(Art.nibs(w), r, false)
 	if anger > 0.0:
-		_draw_temper(w, s)
+		# One scanline repeats across the icon while the speech channel clips.
+		var tex := Art.nibs(w)
+		var scan := Rect2(0, tex.get_height() * 0.42, tex.get_width(), 2)
+		draw_texture_rect_region(tex, Rect2(0, r.size.y * 0.42, r.size.x, r.size.y * 0.12), scan, Color("a4ecdf"))
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-
-
-func _draw_temper(w: int, s: float) -> void:
-	var eyes: Array = EYES[w]
-	var ink := Color(0.07, 0.0, 0.03)
-	for i in eyes.size():
-		var e: Vector3 = eyes[i]
-		var c := Vector2(e.x, e.y) * s
-		var rad := e.z * s
-		draw_circle(c, rad * 1.04, ink)
-		# Red pinpoints that look straight out of the screen.
-		draw_circle(c, rad * 0.36, Color(1, 0.05, 0.08, 0.22))
-		draw_circle(c, rad * 0.2, Color(1, 0.12, 0.1, 0.7))
-		draw_circle(c, rad * 0.1, Color(1, 0.85, 0.8))
-		var side := -1.0 if i == 0 else 1.0
-		var outer := c + Vector2(side * rad * 1.1, -rad * 1.5)
-		var inner := c + Vector2(-side * rad * 0.8, -rad * 0.85)
-		draw_line(outer, inner, ink, rad * 0.34, true)
-	# A mouth full of teeth where the smile was.
-	var l: Vector3 = eyes[0]
-	var r: Vector3 = eyes[1]
-	var mc := Vector2((l.x + r.x) / 2.0 + 6.0, maxf(l.y, r.y) + 62.0) * s
-	var mw := 118.0 * s
-	var mh := 46.0 * s
-	var lip := PackedVector2Array()
-	for k in 17:
-		var a := PI * k / 16.0
-		lip.append(mc + Vector2(-cos(a) * mw / 2.0, -sin(a) * mh * 0.25))
-	for k in 17:
-		var a := PI * k / 16.0
-		lip.append(mc + Vector2(cos(a) * mw / 2.0, sin(a) * mh * 0.75))
-	draw_colored_polygon(lip, Color(0.18, 0.0, 0.03))
-	var teeth := 7
-	for k in teeth:
-		var x0 := mc.x - mw * 0.42 + mw * 0.84 * k / teeth
-		var x1 := x0 + mw * 0.84 / teeth
-		draw_colored_polygon(PackedVector2Array([Vector2(x0, mc.y - mh * 0.1), Vector2(x1, mc.y - mh * 0.1), Vector2((x0 + x1) / 2.0, mc.y + mh * 0.28)]), Color(1, 0.96, 0.88))
-		draw_colored_polygon(PackedVector2Array([Vector2(x0, mc.y + mh * 0.6), Vector2(x1, mc.y + mh * 0.6), Vector2((x0 + x1) / 2.0, mc.y + mh * 0.3)]), Color(1, 0.96, 0.88))
 
 
 func _draw_sticker(r: Rect2) -> void:
@@ -314,12 +216,14 @@ func is_speaking() -> bool:
 func _place_bubble() -> void:
 	var x := size.x * 0.82 if bubble_side > 0 else size.x * 0.18 - bubble.size.x
 	var y := (size.y - bubble.size.y) / 2.0 if center_bubble_beside_face else size.y * 0.02 - bubble.size.y * 0.35
-	bubble.position = Vector2(x, y)
+	var safe := get_global_transform_with_canvas().affine_inverse() * UI.safe_rect(get_viewport()).grow(-8.0)
+	bubble.position = Vector2(clampf(x, safe.position.x, maxf(safe.position.x, safe.end.x - bubble.size.x)),
+			clampf(y, safe.position.y, maxf(safe.position.y, safe.end.y - bubble.size.y)))
 	bubble.pivot_offset = Vector2(0 if bubble_side > 0 else bubble.size.x, bubble.size.y)
 
 
 func say(text: String, seconds := 3.2, voice := true) -> void:
-	if text == "" or fixed_portrait != null:
+	if text == "":
 		return
 	bubble.add_theme_stylebox_override("panel", _calm_style)
 	bubble_label.add_theme_color_override("font_color", UI.INK)
@@ -354,8 +258,6 @@ func slip_face() -> void:
 func snap(text: String, seconds := 1.3) -> void:
 	## Its temper shows for a moment: the face, the voice, a bubble in caps
 	## that appears all at once. Then it is gone without a transition.
-	if fixed_portrait != null:
-		return
 	anger = 1.0
 	_anger_until = t + seconds
 	self_modulate = Color(1.0, 0.62, 0.62)

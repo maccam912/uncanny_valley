@@ -13,7 +13,7 @@ func build() -> void:
 		heading.mouse_filter = Control.MOUSE_FILTER_STOP
 		heading.gui_input.connect(_on_title_input)
 	if world >= 4:
-		text("It's still breathing.", 22)
+		text("Input suspended. I can wait here.", 22)
 	add_button("Resume", "primary", null)
 	var guide_button := UI.button("Power-up guide", "secondary")
 	guide_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER

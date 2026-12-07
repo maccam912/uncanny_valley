@@ -5,15 +5,15 @@ var app
 var level
 var listener
 var save
-const SCATTER := [Vector2i(0, 0), Vector2i(7, 7), Vector2i(1, 6),
-	Vector2i(6, 1), Vector2i(1, 2), Vector2i(4, 6)]
+const SCATTER := [Vector2i(0, 0), Vector2i(7, 9), Vector2i(0, 7),
+	Vector2i(7, 0), Vector2i(0, 3), Vector2i(4, 7)]
 
 
 func run() -> void:
 	save = root.get_node("Save")
 	app = load("res://main.tscn").instantiate()
 	root.add_child(app)
-	await _open(14)
+	await _open(7)
 	var ids := {}
 	for family in [listener.Gestures.LINES, listener.Habits.LINES, listener.Senses.LINES]:
 		for id in family:
@@ -58,7 +58,7 @@ func run() -> void:
 	check(not listener.listening and not _seen("eye_picker"), "at most one egg per board visit")
 
 	save._restore(JSON.parse_string(JSON.stringify(save.data)))
-	await _open(16)
+	await _open(11)
 	listener.start_visit(0.0)
 	listener.offer("eye_picker")
 	await process_frame
@@ -77,16 +77,11 @@ func run() -> void:
 	check(_seen("two_spots") and not is_instance_valid(listener._echo),
 		"reduced flashing retains the remark and omits the visual echo")
 
-	for n in [1, 6, 12, 18, 20, 35, 47, 60]:
+	for n in [1, 2, 3, 5, 8, 12, 18, 20, 24, 30]:
 		app.go("level", {"n": n}, false)
 		listener = app.screen.awareness
 		listener.start_visit(0.0)
 		check(not listener.listening, "clean or scripted board %d stays quiet" % n)
-	save.data.ending = "sealed"
-	app.go("level", {"round": 1}, false)
-	listener = app.screen.awareness
-	listener.start_visit(0.0)
-	check(not listener.listening, "postgame keeps its ending mascot")
 	app.queue_free()
 	await process_frame
 	await process_frame

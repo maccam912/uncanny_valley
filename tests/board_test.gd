@@ -41,7 +41,7 @@ func initial_fill() -> void:
 
 
 func ninth_column_follows_the_floor() -> void:
-	for n in range(38, Levels.COUNT + 1):
+	for n in range(Levels.NINTH_COLUMN, Levels.COUNT + 1):
 		var def := Levels.get_level(n)
 		var b := LevelSession.new(def, 0, 1).board
 		var height: int = Levels.MASKS[def.mask].size()
@@ -49,7 +49,7 @@ func ninth_column_follows_the_floor() -> void:
 		var attached := false
 		for y in height:
 			var tile := b.tile_at(Vector2i(8, y))
-			if y >= height - (n - 37):
+			if y >= height - Levels.ninth_column_rows(n, height):
 				check(tile != null and tile.real, "L%d grows real tiles from the bottom" % n)
 				attached = attached or b.active(Vector2i(7, y))
 			else:

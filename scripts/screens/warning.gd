@@ -20,7 +20,7 @@ func _ready() -> void:
 	head.add_theme_color_override("font_color", Color("eeeeee"))
 	col.add_child(head)
 	var body := Label.new()
-	body.text = "This game contains body horror, disturbing imagery and psychological themes. It isn't meant for children.\n\nIt also contains flashing effects and sudden loud sounds. You can reduce flashing in Settings."
+	body.text = "This game contains psychological horror, deliberate screen glitches and a simulated app restart. It is intended for adults.\n\nSome scenes use flashing images and sudden loud sounds. You can reduce flashing here or in Settings."
 	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	body.add_theme_font_override("font", Art.get_font("body"))
 	body.add_theme_font_size_override("font_size", 30)

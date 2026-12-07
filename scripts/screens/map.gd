@@ -1,7 +1,6 @@
 extends Control
 ## The valley map: six areas stacked bottom to top, a winding road of level
-## nodes, villagers along the path, melted shop signs, and (from W3-4) a locked
-## door at level 23½ whose path grows off the edge of the map.
+## nodes, villagers along the path and an address between levels 11 and 12.
 
 const MapPanel := preload("res://scripts/view/map_panel.gd")
 const Route := preload("res://scripts/view/map_route.gd")
@@ -13,7 +12,6 @@ var map_window: Control
 var content: Control
 var nodes: Array = []  # {n, pos, ctrl}
 var door_rect := Rect2()
-var door_open := false
 var villager_spots: Array = []  # {pos, ctrl}
 var map_h := Route.HEIGHT
 var routes: Array[Curve2D] = []
@@ -21,7 +19,6 @@ var road_sections: Array[MeshInstance2D] = []
 var worlds_shown := 1
 var current := 1
 var cw := 1
-var ending := ""
 var avatar: Control
 var top_bar: Control
 var play_button: Button
@@ -41,13 +38,9 @@ var _reward_dots := {}
 
 func _ready() -> void:
 	_params = get_meta("params", {})
-	ending = Save.data.get("ending", "")
 	current = clampi(int(Save.data.unlocked), 1, Levels.COUNT)
-	if ending != "":
-		current = int(Save.data.postgame_round)
 	cw = Save.current_world()
-	if ending == "":
-		Save.refresh_lives()
+	Save.refresh_lives()
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	_build()
 	_build_top_bar()
@@ -55,7 +48,7 @@ func _ready() -> void:
 	_fit_viewport()
 	_scroll_to_node(current, false)
 	get_viewport().size_changed.connect(_fit_viewport)
-	Sfx.music("w%d" % cw if ending == "" else "w1")
+	Sfx.music("w%d" % cw)
 	var room_db := -60.0
 	if Director.unlocked("room_tone", current):
 		room_db = [-60.0, -60.0, -60.0, -60.0, -22.0, -16.0, -10.0][cw]
@@ -81,14 +74,12 @@ func _build() -> void:
 	map_window.clip_contents = true
 	map_window.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(map_window)
-	worlds_shown = mini(6, cw + 1) if ending == "" else 1
+	worlds_shown = mini(6, cw + 1)
 	content = Control.new()
 	content.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	content.size = Vector2(720.0, _map_y(1) + map_h)
 	map_window.add_child(content)
 	var darkness := clampf(0.06 * Save.data.declined.size(), 0.0, 0.3)
-	if ending != "":
-		darkness = 0.0
 	for w in range(1, worlds_shown + 1):
 		routes.append(Route.chapter(w, _map_y(w)))
 		var terrain := MapPanel.new()
@@ -96,24 +87,22 @@ func _build() -> void:
 		var bottom := _map_y(w) + map_h + (MapPanel.BLEND * 0.5 if w > 1 else 0.0)
 		terrain.setup(Art.world_map(w), Vector2(content.size.x, bottom - top), w > 1)
 		terrain.position.y = top
+		terrain.material = Art.decode_material(w if w <= cw else 1)
 		var v := 1.0 - darkness
 		terrain.modulate = Color(v, v, v)
 		if w > cw:
 			terrain.modulate = Color(0.40, 0.34, 0.44)
-		elif ending in ["sealed", "never"]:
-			terrain.modulate = Color(0.80, 0.72, 0.89)
 		content.add_child(terrain)
 	_build_trail()
-	if ending == "":
-		for w in range(1, worlds_shown + 1):
-			_build_world_props(w)
-		_build_door()
+	for w in range(1, cw + 1):
+		_build_world_props(w)
+	_build_door()
 	for w in range(1, worlds_shown + 1):
 		if w > cw:
 			_fog(w)
 			continue
-		var first := (w - 1) * 10 + 1 if ending == "" else current - Levels.local_of(current) + 1
-		for i in 10:
+		var first := (w - 1) * Levels.PER_WORLD + 1
+		for i in Levels.PER_WORLD:
 			_add_node(first + i)
 	avatar = _make_avatar()
 	content.add_child(avatar)
@@ -126,8 +115,8 @@ func _road_pos(w: int, travel: float) -> Vector2:
 
 
 func _node_pos(n: int) -> Vector2:
-	var w := Levels.world_of(n) if ending == "" else 1
-	return _road_pos(w, (Levels.local_of(n) - 0.5) / 10.0)
+	var w := Levels.world_of(n)
+	return _road_pos(w, (Levels.local_of(n) - 0.5) / Levels.PER_WORLD)
 
 
 func _build_trail() -> void:
@@ -135,8 +124,8 @@ func _build_trail() -> void:
 	for w in range(1, worlds_shown + 1):
 		var curve := routes[w - 1]
 		var length := curve.get_baked_length()
-		var start := length * 0.05 if w == 1 else 0.0
-		var finish := length * 0.95 if w == 6 or ending != "" else length
+		var start := length * 0.5 / Levels.PER_WORLD if w == 1 else 0.0
+		var finish := length * (1.0 - 0.5 / Levels.PER_WORLD) if w == 6 else length
 		var south: Color = Route.STONE[maxi(0, w - 2)]
 		var north: Color = Route.STONE[w - 1]
 		var road := Route.paved(curve, start, finish, phase, south, north)
@@ -148,8 +137,8 @@ func _build_trail() -> void:
 func _add_node(n: int) -> void:
 	var pos := _node_pos(n)
 	var state := "locked"
-	var stars := Save.stars_for(n) if ending == "" else int(Save.data.postgame_stars.get(str(n), 0))
-	var completed := Save.is_cleared(n) if ending == "" else stars > 0
+	var stars := Save.stars_for(n)
+	var completed := Save.is_cleared(n)
 	if completed:
 		state = "completed"
 	elif n == current:
@@ -195,13 +184,15 @@ func _build_world_props(w: int) -> void:
 		content.add_child(v)
 		villager_spots.append({"pos": pos + Vector2(0, 50), "ctrl": v, "facing": facing})
 	# Across the fourth world the three signs can be read together: LET ME OUT.
-	var stage := clampi(cw, 1, 4)
+	if current <= 3:
+		return
 	var words := ["let", "me", "out"]
 	var stops := [0.42, 0.52, 0.63] if w == 4 else [0.05, 0.61]
 	for i in stops.size():
 		var center := _road_pos(w, stops[i])
 		var word: String = words[i] if w == 4 else words[(w + i) % words.size()]
-		var s := UI.texture_rect("environments/props/shop_sign_%s_%02d" % [word, stage], Vector2(136, 80))
+		var s := UI.texture_rect("environments/props/shop_sign_%s_01" % word, Vector2(136, 80))
+		s.material = Art.decode_material(cw)
 		s.position = _beside_road(center, 216.0) - s.size * 0.5
 		content.add_child(s)
 
@@ -212,7 +203,7 @@ func _beside_road(center: Vector2, distance: float) -> Vector2:
 
 
 func _faces_camera(w: int, i: int) -> bool:
-	if ending == "out" or not Director.unlocked("villagers", current):
+	if not Director.unlocked("villagers", current):
 		return false
 	if cw >= 4:
 		return true
@@ -235,9 +226,9 @@ func _fog(w: int) -> void:
 func _build_door() -> void:
 	if not Director.unlocked("door", current) or worlds_shown < 3:
 		return
-	# The branch leaves the inside of the bend between 23 and 24. Later
+	# The branch leaves the inside of the bend between 11 and 12. Later
 	# versions of the same trail continue past the door towards the map edge.
-	var junction := _road_pos(3, 0.30)
+	var junction := _road_pos(3, 0.20)
 	var pos := _beside_road(junction, 283.0) + Vector2(0, -28)
 	var fork := Curve2D.new()
 	var side := signf(pos.x - junction.x)
@@ -246,26 +237,29 @@ func _build_door() -> void:
 	if cw > 3:
 		var end_x := lerpf(pos.x, -50.0 if side < 0 else 770.0, 0.65 if cw <= 5 else 1.0)
 		fork.add_point(Vector2(end_x, pos.y - 24), Vector2(-side * 35.0, 8))
-	var junction_color := Route.STONE[1].lerp(Route.STONE[2], smoothstep(0.0, 1.0, 0.30))
+	var junction_color := Route.STONE[1].lerp(Route.STONE[2], smoothstep(0.0, 1.0, 0.20))
 	var branch := Route.paved(fork, 0.0, fork.get_baked_length(), 0.0, junction_color, junction_color)
 	content.add_child(branch)
 	content.move_child(branch, road_sections[0].get_index())
 	var main_paving := road_sections[2].material as ShaderMaterial
 	main_paving.set_shader_parameter("side_entrance", fork.sample_baked(Route.ROAD_WIDTH * 0.5))
-	door_open = Save.is_cleared(Levels.COUNT)
-	var d := UI.texture_rect("environments/props/door_23_half_" + ("open" if door_open else "locked"), Vector2(112, 112))
-	d.pivot_offset = Vector2(56, 92)
-	d.position = pos - d.pivot_offset
+	var d := Control.new()
+	d.size = Vector2(112, 86)
+	d.position = pos - Vector2(56, 72)
+	d.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	d.draw.connect(func():
+		d.draw_rect(Rect2(0, 0, 112, 86), Color("221e33"))
+		d.draw_rect(Rect2(0, 0, 112, 86), UI.MINT, false, 3)
+		for i in 5:
+			var sample_area := Rect2(55 + i * 77, 600 + i * 11, 220, 12)
+			d.draw_texture_rect_region(Art.playfield(1), Rect2(6, 7 + i * 8, 100, 8), sample_area)
+		d.draw_string(Art.get_font(), Vector2(9, 72), "RET  ?", HORIZONTAL_ALIGNMENT_LEFT, -1, 21, UI.MINT))
 	content.add_child(d)
 	var l := UI.label(Levels.label(Levels.FINALE), 26, UI.CREAM, UI.WET_BLACK, 8)
 	l.size = Vector2(d.size.x, 34)
 	l.position = d.position + Vector2(0, d.size.y - 4)
 	content.add_child(l)
 	door_rect = d.get_rect().merge(l.get_rect())
-	if door_open:
-		var tw := d.create_tween().set_loops()
-		tw.tween_property(d, "scale", Vector2(1.06, 1.06), 0.9).set_trans(Tween.TRANS_SINE)
-		tw.tween_property(d, "scale", Vector2.ONE, 0.9).set_trans(Tween.TRANS_SINE)
 
 
 func _make_avatar() -> Control:
@@ -273,9 +267,10 @@ func _make_avatar() -> Control:
 	c.size = Vector2(120, 120)
 	c.pivot_offset = Vector2(60, 120)
 	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var tex := Art.nibs(cw, "idle") if ending == "" else Art.ending_mascot(ending)
+	var tex := Art.nibs(cw)
 	var tr := UI.tex_rect(tex, Vector2(120, 120))
 	tr.name = "Sprite"
+	tr.material = Art.decode_material(cw)
 	c.add_child(tr)
 	return c
 
@@ -301,17 +296,12 @@ func _build_top_bar() -> void:
 	top_bar.size = Vector2(get_viewport_rect().size.x, 120)
 	top_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(top_bar)
-	if ending == "":
-		var lives_btn := _pill_button(Art.heart(cw, cw >= 5), Vector2(24, 22), 170)
-		lives_label = lives_btn.get_meta("label")
-		lives_btn.pressed.connect(func(): App.app.open_popup(LivesPopup.new()))
-		var coin_btn := _pill_button(Art.tex("ui/rewards/coins"), Vector2(206, 22), 170)
-		coins_label = coin_btn.get_meta("label")
-		coin_btn.pressed.connect(func(): App.app.open_popup(PiggyPopup.new()))
-	else:
-		var best := UI.label("Best  %s" % UI.number(int(Save.data.postgame_best_score)), 32)
-		best.position = Vector2(25, 24)
-		top_bar.add_child(best)
+	var lives_btn := _pill_button(Art.heart(cw, cw >= 5), Vector2(24, 22), 170)
+	lives_label = lives_btn.get_meta("label")
+	lives_btn.pressed.connect(func(): App.app.open_popup(LivesPopup.new()))
+	var coin_btn := _pill_button(Art.tex("ui/rewards/coins"), Vector2(206, 22), 170)
+	coins_label = coin_btn.get_meta("label")
+	coin_btn.pressed.connect(func(): App.app.open_popup(PiggyPopup.new()))
 	# Settings
 	var gear := UI.icon_button("ui/controls/settings", 80)
 	gear.position = Vector2(get_viewport_rect().size.x - 100, 18)
@@ -322,13 +312,13 @@ func _build_top_bar() -> void:
 	var seal_caption := UI.label("Seals", 22, UI.CREAM, UI.WET_BLACK, 4)
 	seal_caption.position = Vector2(get_viewport_rect().size.x - 320, 27)
 	seal_caption.size = Vector2(64, 58)
-	seal_caption.visible = ending != "out"
+	seal_caption.visible = current > 3
 	top_bar.add_child(seal_caption)
 	seal_caption.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	seal_label = UI.label("", mini(78, Director.seal_font_size(cw) + 12), UI.CREAM, UI.WET_BLACK, 6)
 	seal_label.position = Vector2(seal_caption.position.x + 65, 8)
 	seal_label.size = Vector2(145, 88)
-	seal_label.visible = ending != "out"
+	seal_label.visible = current > 3
 	top_bar.add_child(seal_label)
 	seal_label.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	_refresh_bar()
@@ -372,32 +362,28 @@ func _refresh_bar() -> void:
 
 
 func _build_side_buttons() -> void:
-	if ending != "":
-		_add_play_button(Levels.postgame_title(ending, current))
-		return
 	var col := HBoxContainer.new()
 	col.add_theme_constant_override("separation", 4)
 	col.position = Vector2(14, 111)
 	top_bar.add_child(col)
-	var haunted := ending != "out"
-	_side(col, "ui/cards/calendar_offering" if cw >= 3 and haunted else "ui/cards/calendar_login",
-		"Offering" if cw >= 3 and haunted else "Daily", func(): App.app.open_popup(DailyPopup.new()),
+	_side(col, "ui/cards/calendar_offering" if cw >= 3 else "ui/cards/calendar_login",
+		"Offering" if cw >= 3 else "Daily", func(): App.app.open_popup(DailyPopup.new()),
 		func(): return Save.ritual_ready(Save.data.login_last))
 	_side(col, "ui/lucky_wheel/wheel", "Spin", func(): App.app.open_popup(WheelPopup.new()), func(): return Save.ritual_ready(Save.data.wheel_last))
-	_side(col, "ui/piggy_bank/seal" if cw >= 3 and haunted else "ui/piggy_bank/full", "Piggy", func(): App.app.open_popup(PiggyPopup.new()), func(): return int(Save.data.piggy) >= PiggyPopup.CRACK_AT)
+	_side(col, "ui/piggy_bank/full", "Piggy", func(): App.app.open_popup(PiggyPopup.new()), func(): return int(Save.data.piggy) >= PiggyPopup.CRACK_AT)
 	if String(Save.data.letters) != "":
 		_side(col, "ui/charms/book_closed", "Charms", func(): App.app.open_popup(CharmBook.new()))
-	if Director.unlocked("pact_pass", current) and haunted:
+	if Director.unlocked("pact_pass", current):
 		_side(col, "ui/cards/pact_tier", "Pact", func(): App.app.open_popup(PactPopup.new()), func(): return int(Save.data.pact_tiers) < PactPopup.TIERS.size() - 1)
 	# Event banner, top right under the bar.
-	if Director.unlocked("event_timer", current) and haunted:
+	if Director.unlocked("event_timer", current):
 		var banner := Control.new()
 		banner.position = Vector2(get_viewport_rect().size.x - 240, 108)
 		banner.size = Vector2(234, 96)
 		banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		top_bar.add_child(banner)
 		banner.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-		var title := UI.label("Spooky Season", 23, UI.LILAC, UI.WET_BLACK, 4)
+		var title := UI.label("Print queue", 23, UI.LILAC, UI.WET_BLACK, 4)
 		title.size = Vector2(banner.size.x, 38)
 		title.position.y = 8
 		banner.add_child(title)
@@ -407,7 +393,7 @@ func _build_side_buttons() -> void:
 		banner.add_child(event_label)
 		_refresh_event()
 	# Play button
-	_add_play_button("Open the door" if door_open else "Play " + Levels.label(current))
+	_add_play_button("Play " + Levels.label(current))
 
 
 func _add_play_button(caption: String) -> void:
@@ -459,15 +445,7 @@ func _side(col: HBoxContainer, icon: String, label: String, cb: Callable, reward
 func _refresh_event() -> void:
 	if event_label == null:
 		return
-	var s := Director.event_seconds_left()
-	if s <= 0:
-		event_label.text = "It’s HERE"
-		return
-	var d := s / 86400
-	var h := (s % 86400) / 3600
-	var m := (s % 3600) / 60
-	var secs := s % 60
-	event_label.text = "Starts in %dd %dh %02dm %02ds!" % [d, h, m, secs] if cw >= 5 else "Starts in %dd %dh!" % [d, h]
+	event_label.text = "%02d / %02d received" % [Save.cleared_count(), Levels.COUNT]
 
 
 # ------------------------------------------------------------ arrival & beats
@@ -484,7 +462,7 @@ func _arrive() -> void:
 			var c: Control = prev.ctrl
 			c.scale = Vector2(1.4, 1.4)
 			c.create_tween().tween_property(c, "scale", Vector2.ONE, 0.4).set_trans(Tween.TRANS_BACK)
-			Sfx.play("seal_tick" if ending == "" else "star", 1.0, -2.0)
+			Sfx.play("star" if from <= 3 else "chime", 1.0, -2.0)
 		_place_avatar(from, false)
 		_scroll_to_node(from, false)
 		await get_tree().create_timer(0.25).timeout
@@ -499,15 +477,13 @@ func _arrive() -> void:
 
 
 func _beats(from: int, won: bool) -> void:
-	if ending != "":
-		return
 	if won and from == 1 and not Save.beat_seen("asked_name") and String(Save.data.name) == "":
 		var np := NamePopup.new()
 		App.app.open_popup(np)
 		await np.closed
 		App.app.toast("Hi, %s!" % Director.fill("{name}"), UI.PINK, 1.4)
 		return
-	if won and Save.is_cleared(25) and not Save.beat_seen("rate_us"):
+	if won and Save.is_cleared(13) and not Save.beat_seen("rate_us"):
 		Save.mark_beat("rate_us")
 		var rp := RatePopup.new()
 		App.app.open_popup(rp)
@@ -515,7 +491,7 @@ func _beats(from: int, won: bool) -> void:
 		return
 	# Showing the terms is recorded before the transition. An app restart
 	# during the prompt should still let the player read them and choose.
-	if Save.is_cleared(31) and not Save.data.terms_updated_accepted and not Save.data.declined.has("terms_update"):
+	if Save.is_cleared(16) and not Save.data.terms_updated_accepted and not Save.data.declined.has("terms_update"):
 		Save.mark_beat("terms_update")
 		await get_tree().create_timer(0.6).timeout
 		App.app.go("terms", {"updated": true, "next": "map"})
@@ -525,7 +501,7 @@ func _beats(from: int, won: bool) -> void:
 		App.app.open_popup(npop)
 		await npop.closed
 		return
-	if Save.is_cleared(41) and not Save.beat_seen("pact_pass_offer"):
+	if Save.is_cleared(21) and not Save.beat_seen("pact_pass_offer"):
 		Save.mark_beat("pact_pass_offer")
 		App.app.open_popup(PactPopup.new())
 		return
@@ -533,26 +509,21 @@ func _beats(from: int, won: bool) -> void:
 		Save.mark_beat("door_appears")
 		_scroll_to_y(door_rect.get_center().y, true)
 		await get_tree().create_timer(0.8).timeout
-		Sfx.play("creak", 1.0, -4.0)
-		App.app.toast("What's that?", UI.CREAM, 1.4, 0.4)
+		Sfx.play("lowres", 1.0, -6.0)
+		App.app.toast("11½? I told it to number these with whole numbers.", UI.CREAM, 3.4, 0.4)
 		return
 	if Save.data.notify_allowed and int(Save.data.note_session) < int(Save.data.sessions) and Save.data.last_note_day != Save.today():
-		var note := "Nibs misses you!"
+		var note := "I left the cursor where you put it."
 		if Director.after_midnight():
-			note = "Are you up?"
+			note = "Your clock moved. Mine only ticks when you do."
 		elif Save.data.left_mid_level:
-			note = "You left mid-level."
+			note = "The last tap came through. Then there was just voltage."
 		Save.data.note_session = int(Save.data.sessions)
 		Save.data.last_note_day = Save.today()
 		Save.save_game()
 		Sfx.play("notify")
 		App.app.toast("A note from Nibs\n“%s”" % note, UI.CREAM, 3.5)
 		return
-	if Save.ritual_ready(Save.data.login_last) and int(Save.data.sessions) > 0 and current > 2 and not Save.beat_seen("daily_" + Save.today()):
-		Save.mark_beat("daily_" + Save.today())
-		var dp := DailyPopup.new()
-		App.app.open_popup(dp)
-		await dp.closed
 
 
 func _find_node(n: int):
@@ -571,7 +542,7 @@ func _fit_viewport() -> void:
 	var safe := UI.safe_rect(get_viewport())
 	top_bar.position.y = safe.position.y
 	top_bar.size.x = view.x
-	map_window.position.y = safe.position.y + (106 if ending != "" else 215)
+	map_window.position.y = safe.position.y + 215
 	var available := safe.end.y - 136 - map_window.position.y
 	var zoom := view.x / content.size.x
 	content.scale = Vector2.ONE * zoom
@@ -695,28 +666,20 @@ func _tap(screen_pos: Vector2) -> void:
 
 
 func _tap_door() -> void:
-	if door_open:
-		Sfx.play("creak")
-		App.app.go("finale")
-		return
-	Sfx.play("knock", 1.0, -4.0)
-	App.app.toast("It's locked." if cw < 6 else "Not yet. Almost.", UI.CREAM, 1.2, 0.4)
+	Sfx.play("lowres", 0.85, -7.0)
+	App.app.toast("Address 11½. That is where it wants to return." if cw < 5 else "Return address valid. Waiting for %d seals." % Save.seals_left(), UI.CREAM, 3.1, 0.4)
 
 
 func _open_level(n: int) -> void:
 	if _busy or App.app.has_popup():
 		return
-	if door_open and n == current and Save.is_cleared(Levels.COUNT):
-		_tap_door()
-		return
 	var p := LevelStartPopup.new()
 	p.n = n
-	p.ending = ending
 	App.app.open_popup(p)
 	var r = await p.closed
 	if r == "play":
 		Sfx.play("level_start", 1.0, -4.0)
-		App.app.go("level", {"n": n, "booster": p.booster} if ending == "" else {"round": n})
+		App.app.go("level", {"n": n, "booster": p.booster})
 
 
 func on_back() -> void:

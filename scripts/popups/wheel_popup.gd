@@ -23,7 +23,7 @@ func build() -> void:
 	var world := Save.current_world()
 	var haunted: bool = world >= 3 and Save.data.get("ending", "") != "out"
 	if haunted:
-		_blank = clampi(1 + maxi(0, int(Save.data.unlocked) - 21) / 5, 0, 7)
+		_blank = clampi(1 + maxi(0, int(Save.data.unlocked) - (2 * Levels.PER_WORLD + 1)) / 3, 0, 7)
 	title("Lucky Wheel!", 48)
 	_wheel = Control.new()
 	_wheel.custom_minimum_size = Vector2(460, 480)
@@ -126,7 +126,7 @@ func _do_spin() -> void:
 	bump.tween_property(l, "scale", Vector2(1.5, 1.5), 0.15)
 	bump.tween_property(l, "scale", Vector2.ONE, 0.3)
 	if _blank > 0 and target == LAST:
-		message += "\nIt always lands here." if _blank >= 7 else "\nLucky you!"
+		message += "\nOnly this address still reads." if _blank >= 7 else "\nI saved over the other prizes."
 	if int(prize[1]) > 0:
 		Sfx.play("coin")
 	_spin.hide()

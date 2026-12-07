@@ -70,7 +70,7 @@ func _wheel_and_bank() -> void:
 	await _tap(popup, "Crack it!")
 	await _frames(16)
 	check(save.data.piggy == 0 and save.data.coins == coins_before + 160, "ordinary piggy paid out once")
-	check(save.data.consent == 8 and save.data.piggy_cracks == 1 and save.seals_left() == 60, "the first-world bank records one invitation and leaves the seals intact")
+	check(save.data.consent == 8 and save.data.piggy_cracks == 1 and save.seals_left() == Levels.COUNT, "the first-world bank records one invitation and leaves the seals intact")
 
 
 func _starting_boosters() -> void:
@@ -95,6 +95,7 @@ func _starting_boosters() -> void:
 		var level = app.screen
 		check(app.screen_name == "level" and level._playing, "map launched a playable board")
 		check(save.booster_count(booster) == count - 1, "only the chosen %s was spent" % booster)
+		level.def.goals = [{"type": "score", "target": 999999}]
 		var b: Board = level.session.board
 		var p := Vector2i(-1, -1)
 		for cell in b.cells():
@@ -154,14 +155,15 @@ func _ad() -> void:
 
 
 func _turned_rituals() -> void:
-	save.data.unlocked = 42
+	save.data.unlocked = 22
 	save.data.pact_tiers = 1
 	save.data.piggy = 200
+	var before: int = save.seals_left()
 	var popup = await _open("piggy_popup")
 	await _tap(popup, "Crack it!")
 	await _tap(popup, "Crack it!")
 	await _frames(16)
-	check(save.data.precracked_level == 42 and save.data.consent == 10, "one late bank crack breaks one seal")
+	check(save.seals_left() == before and save.data.consent == 10, "spending bank credits cannot sign a leaf")
 	var lanterns: int = save.booster_count("Lantern")
 	popup = await _open("pact_popup")
 	await _tap(popup, "Claim")
@@ -193,55 +195,55 @@ func _turned_rituals() -> void:
 
 func _reward_cadence() -> void:
 	save.data = save.defaults()
-	for n in range(1, 20):
+	for n in range(1, 10):
 		save.record_win(n, 1, 100)
 	save.data.login_last = save.ritual_stamp()
 	save.data.wheel_last = save.ritual_stamp()
-	save.record_win(20, 1, 100)
+	save.record_win(10, 1, 100)
 	check(save.ritual_ready(save.data.login_last) and save.ritual_boards_left(save.data.wheel_last) == 2, "entering World 3 opens the first offering and preserves the separate spin clock")
-	for n in range(21, 29):
+	for n in range(11, 19):
 		save.record_win(n, 1, 100)
 	var popup = await _open("daily_popup")
 	await _tap(popup, "Not today")
 	await _frames(16)
-	save.record_win(29, 1, 100)
-	check(save.ritual_boards_left(save.data.login_last) == 2, "skipping the offering at 28 suppresses it across the former day boundary at 29")
+	save.record_win(19, 1, 100)
+	check(save.ritual_boards_left(save.data.login_last) == 2, "skipping the offering at 18 suppresses it across the former day boundary at 19")
 	var coins: int = save.data.coins
 	popup = await _open("wheel_popup")
 	await _tap(popup, "Spin!")
 	popup._do_spin()
 	await _frames(300)
 	var prize: Label = popup._prize_label
-	check(prize.is_visible_in_tree() and prize.text == "+200 coins!\nLucky you!", "the forced 200 and its aside appear on two lines in one label")
+	check(prize.is_visible_in_tree() and prize.text == "+200 coins!\nI saved over the other prizes.", "the forced 200 and its aside appear on two lines in one label")
 	check(prize.get_global_rect().position.y >= popup._wheel.get_global_rect().end.y and prize.get_global_rect().end.y <= popup._dismiss.get_global_rect().position.y, "the wheel, payout and Close button occupy separate rows")
 	check(not popup._spin.visible and app.toast_root.get_child_count() == 0, "the result replaces Spin without creating overlapping toasts")
 	await _frames(150)
 	check(prize.is_visible_in_tree() and save.data.coins == coins + 200 and save.data.wheel_spins == 1, "the payout stays readable and a repeated press cannot pay twice")
 	await _tap(popup, "Close")
 	await _frames(16)
-	save.record_win(29, 1, 100)
+	save.record_win(19, 1, 100)
 	save._restore(JSON.parse_string(JSON.stringify(save.data)))
 	check(save.ritual_boards_left(save.data.login_last) == 2 and save.ritual_boards_left(save.data.wheel_last) == 3, "replay and reload preserve each claim's separate progress")
-	save.record_win(30, 1, 100)
-	save.record_win(31, 1, 100)
+	save.record_win(20, 1, 100)
+	save.record_win(21, 1, 100)
 	check(save.ritual_ready(save.data.login_last) and save.ritual_boards_left(save.data.wheel_last) == 1, "the declined offering returns after three new boards while the wheel needs one more")
 	popup = await _open("daily_popup")
 	await _tap(popup, "Give")
 	await _frames(16)
-	save.record_win(32, 1, 100)
+	save.record_win(22, 1, 100)
 	popup = await _open("wheel_popup")
 	await _tap(popup, "Not today")
 	await _frames(16)
-	save.record_win(33, 1, 100)
-	save.record_win(34, 1, 100)
-	check(save.ritual_ready(save.data.login_last) and save.ritual_boards_left(save.data.wheel_last) == 1, "the given offering is due again at 34 and the declined spin is still on cooldown")
+	save.record_win(23, 1, 100)
+	save.record_win(24, 1, 100)
+	check(save.ritual_ready(save.data.login_last) and save.ritual_boards_left(save.data.wheel_last) == 1, "the given offering is due again at 24 and the declined spin is still on cooldown")
 	check(save.data.wheel_spins == 1 and save.data.consent == 2, "declining a spin takes no prize and grants no consent")
-	check(save.ritual_ready("2000-01-01#34"), "a new local date allows a claim without new boards")
+	check(save.ritual_ready("2000-01-01#24"), "a new local date allows a claim without new boards")
 
 
 func _legacy_rituals() -> void:
 	# An old World 3 bucket might have been claimed on any of 29, 30 or 31.
-	var legacy := {"unlocked": 31, "cleared": range(1, 31), "login_last": save.today() + "@10", "wheel_last": save.today() + "@9"}
+	var legacy := {"version": 1, "unlocked": 31, "cleared": range(1, 31), "login_last": save.today() + "@10", "wheel_last": save.today() + "@9"}
 	save._restore(legacy)
 	check(save.ritual_boards_left(save.data.login_last) == 3 and save.ritual_ready(save.data.wheel_last), "legacy bucket migration keeps a spent offering and an available spin")
 	legacy.login_last = save.today()

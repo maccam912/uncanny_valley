@@ -30,7 +30,7 @@ func _ready() -> void:
 
 
 func start_visit(roll: float) -> void:
-	listening = (level.round_number == 0 and level.world >= 2
+	listening = (level.world >= 2
 		and not Director.is_clean_level(level.n) and Director.beat_for(level.n) == ""
 		and roll < VISIT_CHANCE)
 	set_process(listening)

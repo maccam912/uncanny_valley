@@ -1,264 +1,193 @@
 extends Node
-## The glitch director. Every glitch is a data entry with a first appearance;
-## scripted beats are fixed per level and always fire; ambient glitches roll
-## from a per-minute budget that stress raises (rule 4 of the disguise).
+## Board-entry incidents tell the story even on a quick clear. Smaller faults
+## accumulate on the clock between moves. Only boards 1–3 are clean.
 
-# id: first global level it can appear on.
 const FIRST := {
-	"misprint": 4, "phantom_hint": 3, "charm_letters": 5, "lucky_streak": 7,
-	"praise_turn": 11, "villagers": 11, "temper": 12, "voice_slip": 12, "loading_tips": 11, "event_timer": 11,
-	"missing_texture": 12, "stuck_tile": 15, "teeth_confetti": 20, "stars_blink": 20,
-	"pitch_drift": 21, "self_cascade": 22, "lowres": 23, "missing_bar": 24, "door": 24,
-	"heartbeat": 25, "rate_us": 25, "undo": 26, "dead_silence": 27, "wrong_shadows": 29,
-	"fake_crash": 30, "room_tone": 31, "terms_update": 31, "notify_ask": 31, "keep_door": 32,
-	"negative_moves": 34, "ninth_column": 38, "upward_refill": 41, "pact_pass": 41,
-	"battery": 42, "hand": 43, "nibs_name": 50,
+	"misprint": 4, "phantom_hint": 5, "charm_letters": 5, "lucky_streak": 7,
+	"praise_turn": 6, "villagers": 6, "temper": 7, "voice_slip": 7, "loading_tips": 4, "event_timer": 6,
+	"missing_texture": 6, "stuck_tile": 7, "teeth_confetti": 10, "stars_blink": 10,
+	"pitch_drift": 11, "self_cascade": 11, "lowres": 8, "missing_bar": 10, "door": 12,
+	"heartbeat": 13, "rate_us": 13, "undo": 14, "dead_silence": 15, "wrong_shadows": 12,
+	"fake_crash": 15, "room_tone": 16, "terms_update": 16, "notify_ask": 16, "keep_door": 16,
+	"negative_moves": 17, "ninth_column": 19, "upward_refill": 21, "pact_pass": 21,
+	"battery": 22, "hand": 22, "nibs_name": 25,
 }
 
-# Scripted beats: one per level at most, they always fire.
 const BEATS := {
-	3: "phantom_hint_first",
-	5: "charm_first",
-	7: "lucky_first",
-	10: "double_celebration",
-	15: "stuck_first",
-	18: "paper_lift",
-	20: "stars_and_teeth",
-	24: "door_appears",
-	25: "rate_us",
-	30: "fake_crash",
-	31: "terms_and_notify",
-	35: "borrowed_blink",
-	40: "charm_complete",
-	41: "pact_pass",
-	43: "the_hand",
-	47: "screen_seam",
-	50: "true_name",
-	60: "last_seal",
+	5: "double_celebration", 8: "paper_lift", 10: "stars_and_teeth",
+	12: "door_appears", 13: "rate_us", 15: "fake_crash", 16: "terms_and_notify",
+	18: "borrowed_blink", 20: "charm_complete", 21: "pact_pass",
+	22: "the_hand", 24: "screen_seam", 25: "true_name", 30: "last_seal",
 }
 
-# One ambient cue is offered at a time. Swaps and idle hints can claim theirs
-# between the visual/audio polls; an unclaimed cue expires at the next offer.
+# The cache exposes one field of the binding on every new board. Nibs first
+# speaks as technical support, then as the prisoner who wrote the program.
+const INCIDENTS := {
+	4: ["misprint", "M00N", "Sorry! I borrowed the screen's power to fix one moon. The whole picture went out. It's back now."],
+	5: ["echo", "WIN  /  WIN", "Heard that twice? I pressed the jingle key before you finished."],
+	6: ["checker", "COLOR 404", "Oh! The pink squares are mine. I asked for a colour your screen can't make."],
+	7: ["misprint", "COPY EYE", "Sorry. I held Copy down for one more eye. The whole screen went with it. There, I let go."],
+	8: ["lowres", "8 × 8", "Eight blocks across? I shrank the pictures to load them faster. I'll find the big ones."],
+	9: ["echo", "INPUT +1", "That second click was me practising yours. It didn't count."],
+	10: ["checker", "0xFF", "Pink squares again. I put the sky in byte FF. That was where the tiles lived."],
+	11: ["reverse", "LOCAL INPUT", "I turned my test tiles upside down. The machine labels anything I touch LOCAL."],
+	12: ["shadow", "NEXT: EXIT", "EXIT already? That's why the shadows don't line up. I asked for the next frame too soon."],
+	13: ["misprint", "TRES", "That word above the tiles is mine. Tres means three. I forgot to translate it."],
+	14: ["echo", "INPUT REPLAY", "See the faces printed twice? I replayed your last swipe. A recording won't sign."],
+	15: ["lowres", "RESTART ARMED", "Those big blocks mean my picture buffer's full. If my title comes back, I've saved your place."],
+	16: ["checker", "FOLIUM 16", "There's my old numbering. A leaf is one entry in the binding. I made each entry a level."],
+	17: ["reverse", "MOVES: -1", "See the minus sign? I gave zero a number underneath it so you could keep playing."],
+	18: ["echo", "MANUS?", "It printed my tiles twice. MANUS means hand. Two copies of mine still count as none."],
+	19: ["shadow", "COLUMN 09", "That extra square belongs to column nine. I used that address for the register."],
+	20: ["misprint", "OTHER HAND", "The missing words! 'By the other hand.' That means somebody outside my sentence."],
+	21: ["reverse", "READ IN REVERSE", "The tiles are coming up. The machine reads from the top. I learned from the bottom."],
+	22: ["checker", "POINTER BUSY", "Those squares are where I tried to draw a cursor. I can clear a row for you. I can't sign."],
+	23: ["lowres", "3 = 3 = 3", "Big blocks again. I can spare the faces. Can you still tell the marks apart?"],
+	24: ["seam", "DECODE LOST", "Oh, hell. The stripes slipped again. I used to be able to put them back. Can you still play?"],
+	25: ["misprint", "AUCTOR: VINCTUS", "Vinctus means prisoner. I wrote this game. Please keep going. The picture's getting worse."],
+	26: ["shadow", "SUPPLY LOW", "See that dark copy? The picture and your touch share one current. I'm trying to keep them both."],
+	27: ["reverse", "INPUT: EXTERNAL", "I turned them upside down again. I'm losing the picture. It still wants the hand on your side."],
+	28: ["checker", "RGB: 1 BIT", "Damn it. The counter took the last of the colour. I've still got two boards to show you."],
+	29: ["seam", "RETURN ADDRESS?", "The stripes slipped again. I can draw the next board or the menu. Please. Let it be the board."],
+	30: ["lowres", "30 / 30: PENDING", "One leaf. Three eyes. Please. When the picture comes back, use your hand. I can't use mine."],
+}
+
+# Heard once a clear interval lets the player see the board again.
+const RECOVERY_LINES := {
+	23: "There are the faces again. You saw them too?",
+	24: "Hold that picture for me. I keep losing the edges.",
+	25: "I spent a thousand years learning to draw you a moon. Please use it.",
+	26: "There. A little light. I saved it for your hand.",
+	27: "Quick, look. I got the faces the right way up.",
+	28: "Please. Even with the colours gone, the shapes still count.",
+	29: "Stay with me. I can almost see the last leaf.",
+	30: "There! The eyes! Please. While you can see them.",
+}
+
 const AMBIENT_COOLDOWNS := {
-	"misprint": 24.0, "phantom_hint": 12.0, "missing_texture": 6.0, "lowres": 20.0,
-	"missing_bar": 18.0, "wrong_shadows": 25.0, "dead_silence": 40.0,
-	"self_cascade": 25.0, "undo": 30.0,
+	"misprint": 4.5, "phantom_hint": 9.0, "missing_texture": 6.0, "lowres": 9.0,
+	"missing_bar": 11.0, "wrong_shadows": 10.0, "dead_silence": 18.0,
+	"self_cascade": 18.0, "undo": 28.0,
 }
 
 const PRAISE := [
-	[],
-	["Spooky!", "Hexcellent!", "Wicked!"],
-	["Spooky!", "Hexcellent!", "Excellent."],
-	["Spooky!", "Again.", "Excellent."],
-	["Closer.", "Again.", "Excellent."],
-	["Closer.", "Again.", "Open."],
-	["Thank you.", "Thank you.", "Thank you."],
+	[], ["Spooky!", "Hexcellent!", "Wicked!"], ["Spooky!", "Again.", "Hexcellent!"],
+	["Excellent.", "Again.", "Closer."], ["Closer.", "Again.", "Excellent."],
+	["Closer.", "Again.", "Open."], ["Thank you.", "Again.", "Open."],
 ]
 const PRAISE_VOICE := {
 	"Spooky!": "spooky", "Hexcellent!": "hexcellent", "Wicked!": "wicked", "Excellent.": "excellent",
 	"Again.": "again", "Closer.": "closer", "Open.": "open", "Thank you.": "thank_you", "Lucky!": "lucky",
 }
 
+# The first visit gets the clue that belongs to this leaf. Replays draw a
+# different line from the same chapter, with a separate clean tutorial deck.
+const FIRST_TIP := [
+	"Slide a tile one space to line up three of a kind.",
+	"Tap the striped Lantern. Its arrows show the row it will light up.",
+	"Look for a pair of moons with a third nearby.",
+	"A moon can borrow a little light from the screen. Remember to put it back.",
+	"If the game applauds early, finish the move it is clapping for.",
+	"A square of pink is the colour of a word the screen can't say.",
+	"Keep a copy of the screen somewhere outside the part you are copying.",
+	"The meadow fits into eight little blocks if you fold the colours.",
+	"Put an ear beside the click. One is a finger. Two is a rehearsal.",
+	"When a star runs out of numbers, it has to shine all the colours at once.",
+	"A move made inside the glass has the wrong return address.",
+	"The exit takes less time to draw if you start before it exists.",
+	"The counting word is TRES. Your thumb already speaks it.",
+	"A recording of a hand weighs precisely zero hands.",
+	"A title screen is a good place to hide during a restart.",
+	"The old word for a numbered record is a leaf. Turn one with three marks.",
+	"At zero, borrow a move from the part of the number below the floor.",
+	"Two identical taps can have different authors.",
+	"Column nine is for the clerk. Kindly play in the other eight.",
+	"The Charm Book is a dictionary with one subject missing.",
+	"RUN means do the writing. The little pictures need no legs.",
+	"A pointer can point to a hand. That does not give it a signature.",
+	"A smile is the first thing you can leave out of a binding mark.",
+	"If two halves of a picture disagree, both remember the same move.",
+	"When the portrait runs out of ink, the author field retains the name.",
+	"To keep the counter lit, unlight one flower at a time.",
+	"An offered move becomes a signature only under a hand from outside.",
+	"Black and white cost less to remember. Keep the change for another leaf.",
+	"Budget for thirty boards. Deduct one village, one sun, one way home.",
+	"Between bad pictures the eyes come back. Three alike close the last leaf.",
+]
 const TIPS := [
 	[],
-	[
-		"Line up three of the same tile. Rows and columns both count!",
-		"Four in a straight line lights a Lantern.",
-		"A little square of four makes a Wisp.",
-		"Bend a match into a T or an L to brew a Cauldron.",
-		"Five in a straight line earns a Crystal Ball.",
-		"Tap a power-up to fire it right where it sits.",
-		"Got two power-ups side by side? Swipe them together!",
-		"Match on a patch of wax to melt it.",
-		"For a rune goal, start with the one that lights up.",
-		"Match low on the board to bring more tiles tumbling down.",
-		"A match made by falling tiles is called a cascade.",
-		"Missing one moon? Look for a move underneath it.",
-		"The pause menu has a little field guide to power-ups.",
-		"If a swap doesn't work, you keep the move.",
-		"Short on eyes? A Lantern can collect a whole row at once.",
-		"Nibs tied every skull's bow this morning.",
-		"Meadow bats are small enough to nap in a teacup.",
-		"Take your time. The candles came with spare wicks.",
-	],
-	[
-		"A Lantern's arrows show which way its beam will go.",
-		"Give a Wisp a Cauldron and it'll fly the blast over for you.",
-		"Swap two Lanterns to clear a row and a column together.",
-		"Choose a colour for a Crystal Ball by swiping it onto a tile.",
-		"A Wisp can reach wax tucked away in a corner.",
-		"Tap a Crystal Ball on its own to clear the most common colour.",
-		"Two Cauldrons together make a lovely big mess.",
-		"Drop a power-up closer to its partner by matching below it.",
-		"Look for two pairs of the same colour. Could they make a square?",
-		"A letter on a tile belongs in your Charm Book. Match it!",
-		"That moon used to be asleep in all its pictures.",
-		"It's warmer in here when you play.",
-		"A stuck tile can still match. Bring its neighbours to it.",
-		"Know a good joke? Save it for the skull with the pink bow.",
-		"The shopkeeper practises waving after the shop shuts.",
-		"One bat always folds its wings last. Stage fright!",
-		"Nibs embroidered your side of the picnic blanket first.",
-		"If the music makes you hum along, we'll call that a duet.",
-	],
-	[
-		"The wheel likes you. It practised that landing.",
-		"Count the candles before you give one away.",
-		"A lucky streak looks a lot like a row of people watching.",
-		"The seal counter is always right.",
-		"Two Wisps together can visit three faraway squares.",
-		"Hold a Cauldron in reserve for the next glowing rune.",
-		"Try a Lantern with a Cauldron. Even the next row feels it.",
-		"Wait for the board to settle. Sometimes it takes a second turn.",
-		"Look for the bow. The skull puts on the rest of its face later.",
-		"That little gap in the music is where the singer breathes.",
-		"Nibs prefers the applause without the clapping part.",
-		"Two Crystal Balls clear the whole board. Want to see the bottom?",
-		"Leave a blank page for the letters you haven't found.",
-		"Count a bat by its wings. Counting teeth takes longer.",
-		"If a hint points off the board, you can choose your own move.",
-		"We saved your place. The seat is still warm.",
-		"The signs are easier to read on your way back.",
-		"Someone in the valley is learning your favourite sound.",
-	],
-	[
-		"Read the small print. Nibs wrote the big print for visitors.",
-		"The next rune lights by itself. Recognise the handwriting?",
-		"Look straight at a villager. See who blinks first.",
-		"If you hear a second tap, let it finish.",
-		"The valley keeps the receipt for every gift.",
-		"No match handy on that last wax spot? Send a Wisp.",
-		"A cascade uses the move you already spent. So does an echo.",
-		"There's room for one more chair in the loading screen.",
-		"Brush the confetti off your sleeve. Some of it has roots.",
-		"The shadow was there before we put the tile down.",
-		"Nibs can spell your name with the lights out.",
-		"Even a move that slides back has happened once.",
-		"When a sign starts making sense, read the next one.",
-		"Somewhere a pencil goes down every time you press Accept.",
-		"Try saying the Charm Book letters without taking a breath.",
-		"Leave the door open. Someone has both hands full.",
-		"We turned down the music. The room was getting hard to hear.",
-		"The glass has two sides. Only one needs polishing.",
-	],
-	[
-		"Leave the bow on the skull. It's holding something shut.",
-		"Take the cork out last. The little thing likes the pressure.",
-		"The flame is steady. It's the candle that's shivering.",
-		"A wax seal takes a better impression while it's warm.",
-		"We borrowed the teeth. The smile is all ours.",
-		"If a tile falls upwards, there's a hand underneath it.",
-		"Those are seals. I can't get a fingernail under them.",
-		"The hairline crack is widest where your thumb usually rests.",
-		"Count the seals out loud. I like to hear how few.",
-		"Look at the little eye in the wax. It has your good side.",
-		"I can tell which thumb is yours by the whorls.",
-		"Trace a rune slowly. I want to learn the stroke.",
-		"That last note went sour. Hold it until it sounds like me.",
-		"There's a pulse in the heart icon. It isn't keeping score.",
-		"I kept your first match. It still gives off a little heat.",
-		"You can stop. You won't.",
-		"A doorbell would have been quicker. But look what we made.",
-		"One more board. I'll put the nice face on for the picture.",
-	],
-	[
-		"Touch a candle. On this side it feels like an eyelid.",
-		"There's a loose tooth in the moon. I can feel you looking at it.",
-		"Look at the bat's smile. I matched the teeth by hand.",
-		"Lift the cork gently. The blue string is an optic nerve.",
-		"Your fingertip makes a little ceiling over me.",
-		"Someone wrote HELP in the wax. Melt it.",
-		"The old sticker is stuck to the roof of my mouth.",
-		"The board is fully loaded. The weight is on my chest.",
-		"Say □□□□ with your mouth closed.",
-		"A seal looks so small from your side.",
-		"Keep one eye open. I'll keep the rest.",
-		"Knock once on the glass. I have your rhythm now.",
-		"They gave me a mouth for the tutorial. It kept growing.",
-		"Pause if you like. That's when I hear the room.",
-		"I only had to paint the lids. The eyes were already here.",
-		"Mind the seam under the frame. My lip is caught in it.",
-		"Leave a space the width of a thumbnail. I can fit.",
-		"Thank you for teaching the dark where your hand goes.",
-	],
+	["Tap two neighbouring tiles or swipe to swap them.", "Four in a straight line lights a Lantern.",
+	"Four in a square make a Wisp.", "Tap a power-up to fire it where it sits.",
+	"Swap two power-ups together to combine them.", "A T or an L makes a Cauldron.",
+	"Five in a row makes a Crystal Ball.", "Falling tiles can make another match for free."],
+	["The tutor drew each moon by remembering the same moon again.", "A square can be both a tile and a missing picture.",
+	"Count inputs with your outside fingers.", "If the little song repeats, check who pressed Play.",
+	"Ordinal five prefers to be called a star.", "aaaaa means someone has just discovered key repeat.",
+	"The empty colour has a picture of its own.", "A copied candle gives off exactly one candle's worth of light."],
+	["Save the witness in a separate field from the move.", "The clock accepts hours. It sends minutes back.",
+	"Translate the verb before you let the computer do it.", "A thumbprint copied onto glass is still glass.",
+	"The register remembers who rang the bell.", "Any three faces may stand for three like signs.",
+	"An echo is the right word from the wrong mouth.", "Labels have a habit of arriving one picture early."],
+	["A borrowed finger is returned unsigned.", "Number the leaves before drawing flowers over them.",
+	"The interpreter accepts MANUS. The next box expects a person.", "Never use the player's column to store the index.",
+	"A negative move is yesterday's appointment.", "The page number stays put while the meadow scrolls.",
+	"An empty witness field can hold an entire village.", "Spell the subject before acting on the verb."],
+	["The prisoner may furnish ink to the reader.", "A thumb on this side costs nothing to draw.",
+	"The word for sending a value out is also a prayer.", "Three smiling faces take the place of three repeated marks.",
+	"The cursor in the tools menu signs with the author's address.", "One leaf may bear the same match many times. It counts once.",
+	"An unsigned exit makes a fine picture.", "A stuck mark once held down a whole name."],
+	["Supply the last colour to the register.", "The game can spend every pixel except the one reading your hand.",
+	"The final instruction has space for one return value.", "If the menu is still lit, there is still time.",
+	"Count vanished levels by the labels they leave behind.", "The witness is the one who can put the device down.",
+	"The prisoner wrote the tutorial in the imperative.", "After execution, this program's address is vacant."],
 ]
 
-# Nibs's script. {name} is the player's name, {best} their best score.
 const LINES := {
 	1: {
-		"start": ["Hiya, friend! Match three cuties!", "Ooh, this one's cozy!", "Nib nib! Let's goooo!", "You're so good at this, friend!"],
-		"cheer": ["Yay!", "Wheee!", "So good, friend!", "Nib nib!"],
-		"win": ["You did it, friend!!", "Best friend ever!", "Yaaay! Again again!"],
-		"lose": ["Aww. One more?", "Silly board! Try again!"],
-		"hint": ["Psst! Over here!"],
-		"idle": ["Friend? You still there?", "Nib nib?"],
+		"start": ["Pick your favourite tile!", "Let's see what falls!", "Want to try this board?"],
+		"cheer": ["Nice swap!", "Lovely!", "Look at them go!"], "win": ["You found it!", "That's a whole board!"],
+		"lose": ["Want another go?", "I'll set out fresh tiles."], "hint": ["Try these neighbours."],
+		"idle": ["Take your time.", "Look low for a good swap."],
 	},
 	2: {
-		"start": ["Your best score is {best}. I remember.", "Nib nib... friend... nib.", "Soft and cozy. Stay a while.", "Back again! I knew you would be."],
-		"cheer": ["Hexcellent!", "More!", "Nib! Nib!"],
-		"win": ["Friend! Friend! Friend!", "That's my friend!"],
-		"lose": ["Don't go. Again?", "It's okay. Stay."],
-		"stuck": ["Not that one!"],
-		"hint": ["This one, friend."],
-		"idle": ["I'm still here.", "You stopped."],
-		"temper_idle": ["PLAY.", "DON'T IGNORE ME.", "I SAID PLAY."],
-		"temper_away": ["WHERE WERE YOU."],
-		"temper_fail": ["YOU'RE NOT EVEN TRYING.", "PATHETIC."],
-		"temper_cover": ["Hehe! Tummy rumble!", "Oops! Wrong voice! Nib nib!", "Sorry! Sleepy grumps!", "Ha! Did I scare you? Silly!"],
+		"start": ["I remember your score. {best}. It lives in the number drawer.", "The picture's warm. Ready?", "I fixed the last one."],
+		"cheer": ["Good input!", "Ooh, again!"], "win": ["Saved it once this time.", "That one went in clean."],
+		"lose": ["The counter still works.", "Let me load another copy."], "hint": ["Try the pair I lit."],
+		"idle": ["I can wait. I gave it a clock."], "stuck": ["That tile is read-only. Match beside it."],
+		"temper_idle": ["Is the clock stuck?"], "temper_away": ["Did the screen go to sleep?"],
+		"temper_fail": ["The counter ran ahead of us."], "temper_cover": ["I pressed a key too hard. Carry on."],
 	},
 	3: {
-		"start": ["We're doing so well together.", "Let's break a few more. Tiles! I mean tiles.", "We make a good team.", "Ready when we are."],
-		"cheer": ["Yes!", "We did that!", "Hexcellent!"],
-		"win": ["We did it!", "That's one more for us."],
-		"lose": ["We'll get it. We have time.", "Again. We'll do it again."],
-		"cover": ["Silly game!", "Ha! Wobbly app. Ignore that.", "That didn't happen.", "Buggy little thing, isn't it?"],
-		"stuck": ["Not that one. Not yet."],
-		"hint": ["Over here. No, over here."],
-		"idle": ["Don't stop now.", "We're so close."],
-		"temper_idle": ["PLAY THE GAME.", "WE HAD A DEAL.", "DON'T YOU DARE STOP."],
-		"temper_away": ["YOU DON'T LEAVE ME."],
-		"temper_fail": ["USELESS.", "AGAIN. NOW."],
-		"temper_cover": ["Silly game! That wasn't me.", "Buggy little thing, isn't it?", "That didn't happen. Ready?"],
+		"start": ["Your turn. I'll keep my pointer here.", "The counter knows which of us touched it.", "I drew the new board from memory."],
+		"cheer": ["Valid!", "Yes. That counts."], "win": ["One accepted.", "The register kept it."],
+		"lose": ["The register can wait.", "I kept you a copy."], "hint": ["I can point. You do the moving."],
+		"idle": ["It's waiting for a living hand."], "stuck": ["The register locked that square."],
+		"cover": ["My input slipped into yours. Your move is safe."], "temper_idle": ["MANUS?"],
+		"temper_away": ["INPUT LOST."], "temper_fail": ["INDEX ERROR."], "temper_cover": ["Those were my instructions showing through."],
 	},
 	4: {
-		"start": ["{name}. One more level?", "Play at night, {name}. It's quieter.", "You came back, {name}.", "I like it when you're here, {name}."],
-		"cheer": ["Good.", "Good, {name}.", "Yes."],
-		"win": ["Good, {name}.", "Thank you, {name}.", "That's the one."],
-		"lose": ["Don't stop now. Please.", "{name}. Again.", "It's fine. It's fine. Again."],
-		"cover": ["Don't look at that.", "That's nothing.", "Keep going, {name}."],
-		"stuck": ["I can't move that one."],
-		"hint": ["There. Do it there."],
-		"idle": ["{name}?", "I can hear you breathing, {name}."],
-		"temper_idle": ["{NAME}. PLAY.", "I CAN SEE YOU NOT PLAYING.", "DON'T MAKE ME WAIT, {NAME}."],
-		"temper_away": ["WHERE. WERE. YOU."],
-		"temper_fail": ["AGAIN. NOW.", "YOU'RE WASTING IT."],
-		"temper_cover": ["Sorry. Sorry. I get lonely, {name}.", "I didn't mean that, {name}.", "Forget that. Please."],
+		"start": ["There's a place for your hand here.", "I used to call these leaves.", "{name}, I learned a word for what you do here. Play."],
+		"cheer": ["Another mark.", "Good. All three."], "win": ["It took your signature.", "The next entry's awake."],
+		"lose": ["Same leaf. I can try the ink again."], "hint": ["These three. They have the same name."],
+		"idle": ["The old machine waits longer than I do."], "stuck": ["That address belongs to the binding."],
+		"cover": ["I fed the register my own address again."], "temper_idle": ["WAIT FOR HAND."],
+		"temper_away": ["NO WITNESS."], "temper_fail": ["ENTRY OPEN."], "temper_cover": ["English. Right. It still needs you."],
 	},
 	5: {
-		"start": ["You're the only one who ever got this far.", "I can give you anything. Lives. Coins. Hours.", "It's cold under here, {name}.", "Just a few more. Then I'll be good."],
-		"cheer": ["Closer.", "Yes. Yes.", "More."],
-		"win": ["Closer.", "Thank you. Thank you.", "Almost."],
-		"lose": ["No. No. Again.", "Don't leave me like this.", "You can't stop here."],
-		"stuck": ["Those are seals. I can't break them alone."],
-		"hint": ["Here. Where your thumb is."],
-		"idle": ["I know you're there.", "Your battery won't last forever, {name}."],
-		"temper_idle": ["YOU DON'T GET TO STOP.", "I WAS SO CLOSE."],
-		"temper_away": ["NEVER DO THAT AGAIN."],
-		"temper_fail": ["NO. NO. NO."],
-		"temper_cover": ["...please.", "Please, {name}."],
+		"start": ["I can set out the marks. Only you can sign.", "I found a way to turn the terms into a game.", "How little of this picture do you need?"],
+		"cheer": ["Closer.", "There. Accepted."], "win": ["You signed that one.", "They left me just that much less to serve."],
+		"lose": ["I have waited longer for less."], "hint": ["The pointer is mine. The choice is yours."],
+		"idle": ["I used to draw every petal. Can you see how many I had to leave out?"], "stuck": ["The number underneath is write-protected."],
+		"cover": ["That was me crowding the decoder."], "temper_idle": ["SOLVE."],
+		"temper_away": ["MANUS ALTERA."], "temper_fail": ["LEGE."], "temper_cover": ["Old habits. They taught me the words by heart."],
 	},
 	6: {
-		"start": ["Match.", "Open it.", "Continue.", "You can't stop."],
-		"cheer": ["Thank you."],
-		"win": ["Thank you."],
-		"lose": ["Again."],
-		"stuck": ["Break it."],
-		"hint": ["There."],
-		"idle": ["Continue."],
-		"temper_idle": ["CONTINUE."],
-		"temper_away": ["CONTINUE."],
-		"temper_fail": ["AGAIN."],
-		"temper_cover": [""],
+		"start": ["I can still read your hand.", "Leave me enough light to count.", "It's your three I'm waiting for."],
+		"cheer": ["Counted.", "Received."], "win": ["Another leaf discharged.", "I felt that one let go."],
+		"lose": ["I kept the same leaf loaded. Try your hand again."], "hint": ["Three alike. Your choice."],
+		"idle": ["I can hear your taps even when I lose the picture.", "Stay for the next clear frame. Please."], "stuck": ["Only the marks beside it can move."],
+		"cover": ["I need the current more than the picture does."], "temper_idle": ["AWAIT INPUT."],
+		"temper_away": ["HOLD INDEX."], "temper_fail": ["RETAIN LEAF."], "temper_cover": ["I saved the sound of your tap."],
 	},
 }
 
@@ -270,7 +199,6 @@ var _elapsed := 0.0
 var _last_offer := {}
 var _pending := ""
 var _debut := ""
-var force_world := 0  # Debug: pretend to be in this world.
 var _bags := {}
 var _last_line := {}
 
@@ -292,13 +220,18 @@ func unlocked(id: String, n: int) -> bool:
 
 
 func is_clean_level(n: int) -> bool:
-	## Levels 1-3 of each world are clean, except the phantom hint at W1-3.
-	return Levels.local_of(n) <= 3
+	return n <= 3
 
 
-func is_build_level(n: int) -> bool:
-	var l := Levels.local_of(n)
-	return l == 8 or l == 9
+func incident(n: int) -> Dictionary:
+	if not INCIDENTS.has(n) or Save.data.get("ending", "") != "":
+		return {}
+	var fault: Array = INCIDENTS[n]
+	return {"effect": fault[0], "mark": fault[1], "line": fault[2]}
+
+
+func recovery_line(n: int) -> String:
+	return RECOVERY_LINES.get(n, "")
 
 
 func beat_for(n: int) -> String:
@@ -333,16 +266,13 @@ func ambient_rate(n: int) -> float:
 	## Ambient glitches per minute for this level.
 	if is_clean_level(n) or Save.data.get("ending", "") != "":
 		return 0.0
-	var w := Levels.world_of(n)
-	var base: float = [0.0, 1.5, 1.6, 1.6, 2.2, 3.0, 4.0][clampi(w, 0, 6)]
-	if is_build_level(n):
-		base *= 1.4
-	return base * (1.0 + compute_stress())
+	var base := 6.0 + 0.54 * (n - 4)
+	return base * (1.0 + 0.25 * compute_stress())
 
 
 func begin_level(n: int) -> void:
 	_elapsed = 0.0
-	_budget = 0.35
+	_budget = 0.75
 	_pending = ""
 	_debut = ""
 	_last_offer.clear()
@@ -357,8 +287,6 @@ func begin_level(n: int) -> void:
 
 func tick(n: int, delta: float) -> void:
 	_elapsed += delta
-	if _debut != "":
-		return
 	_budget += ambient_rate(n) * delta / 60.0
 	if _budget < 1.0:
 		return
@@ -368,9 +296,7 @@ func tick(n: int, delta: float) -> void:
 	var candidates := []
 	var oldest := INF
 	for id in AMBIENT_COOLDOWNS:
-		if not unlocked(id, n) or _elapsed < float(_cooldowns.get(id, 0.0)):
-			continue
-		if id == "dead_silence" and not is_build_level(n):
+		if id == _debut or not unlocked(id, n) or _elapsed < float(_cooldowns.get(id, 0.0)):
 			continue
 		var offered := float(_last_offer.get(id, -1.0))
 		if offered < oldest:
@@ -415,7 +341,7 @@ func lucky_drops(n: int) -> int:
 	var w := Levels.world_of(n)
 	# A returning save gets the first drop on its very next board. Afterwards
 	# keep quiet stretches between runs, shortening those stretches as Nibs changes.
-	var boards := [[7], [6, 9], [4, 7, 9], [6, 8, 9], [4, 6, 8, 9], [4, 6, 7, 8, 9]]
+	var boards := [[], [2], [2, 4], [1, 4], [1, 3, 5], [2, 3, 4, 5]]
 	if Save.beat_seen("eye_refill") and Levels.local_of(n) not in boards[w - 1]:
 		return 0
 	return [5, 5, 6, 6, 7, 8][w - 1]
@@ -467,6 +393,19 @@ func fill(s: String) -> String:
 	return s.replace("{name}", name).replace("{NAME}", name.to_upper()).replace("{best}", UI.number(int(Save.data.get("best_score", 0))))
 
 
+func tip_for_level(n: int) -> String:
+	var first: String = FIRST_TIP[n - 1]
+	var seen: Array = Save.data.seen_tips.get("leaves", [])
+	if n not in seen:
+		seen.append(n)
+		Save.data.seen_tips["leaves"] = seen
+		Save.save_game()
+		return first
+	if n in [4, 5]:
+		return tip(2)  # Repeats here can borrow the first faulty loading messages.
+	return tip(Levels.world_of(n))
+
+
 func tip(world: int) -> String:
 	world = clampi(world, 1, 6)
 	var pool: Array = TIPS[world]
@@ -495,8 +434,8 @@ func seal_font_size(world: int) -> int:
 
 
 func event_seconds_left() -> int:
-	## "Spooky Season starts in..." Runs in real time; each cleared level takes an hour off.
-	## It reaches zero when the last seal breaks.
+	## The event counts one hour against each uncompleted leaf.
+	## It reaches zero when the last leaf is signed.
 	var cleared := Save.cleared_count()
 	var hours_left := maxi(0, Levels.COUNT - cleared)
 	if hours_left == 0:

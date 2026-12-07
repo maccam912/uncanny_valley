@@ -31,6 +31,7 @@ var clip: Control
 var fx: Fx
 var overlay: Node2D
 var rug: TextureRect
+var fault := preload("res://scripts/view/board_fault.gd").new()
 var frame: NinePatchRect
 var busy := false
 var input_enabled := true
@@ -65,7 +66,7 @@ func setup(p_board: Board, p_world: int, n: int, p_cell: float) -> void:
 	# Leave a little fabric visible past the edge wells. The real ninth column
 	# has its own illustrated backing outside the normal frame.
 	var inner := Rect2(Vector2.ZERO, Vector2(mini(cols, 8) * cell, rows * cell)).grow(cell * 0.12)
-	var border: Array = FRAME_BORDER[world - 1]
+	var border: Array = FRAME_BORDER[mini(world, 3) - 1]
 	var rim_scale := cell / 160.0
 	var rim := inner.grow_individual(border[0] * rim_scale, border[2] * rim_scale,
 		border[1] * rim_scale, border[3] * rim_scale)
@@ -75,6 +76,7 @@ func setup(p_board: Board, p_world: int, n: int, p_cell: float) -> void:
 	fabric.region = Rect2(Vector2.ZERO, fabric.atlas.get_size()).grow(-RUG_CROP)
 	rug = TextureRect.new()
 	rug.texture = fabric
+	rug.material = Art.decode_material(world)
 	rug.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	rug.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	rug.position = cloth.position
@@ -90,6 +92,7 @@ func setup(p_board: Board, p_world: int, n: int, p_cell: float) -> void:
 
 	frame = NinePatchRect.new()
 	frame.texture = Art.world_frame(world)
+	frame.material = Art.decode_material(world)
 	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	frame.draw_center = false
 	frame.axis_stretch_horizontal = NinePatchRect.AXIS_STRETCH_MODE_TILE_FIT
@@ -112,6 +115,7 @@ func setup(p_board: Board, p_world: int, n: int, p_cell: float) -> void:
 
 	fx = Fx.new()
 	add_child(fx)
+	add_child(fault)
 	overlay = Node2D.new()
 	add_child(overlay)
 	pivot_offset = size / 2.0
@@ -357,6 +361,19 @@ func play_step(step: Dictionary) -> void:
 		Sfx.play("match3", randf_range(0.98, 1.04), -4.0)
 	if not step.groups.is_empty():
 		Sfx.chime(combo - 1)
+		if step.activations.is_empty():
+			Sfx.vibrate(14 + 5 * mini(combo, 4), minf(0.65, 0.3 + 0.06 * combo))
+		# Light the actual matched shape before the pieces are consumed.
+		for g in step.groups:
+			var color: Color = Fx.TILE_COLORS[g.kind]
+			for pos: Vector2i in g.cells:
+				for dir in [Vector2i.RIGHT, Vector2i.DOWN]:
+					var neighbor: Vector2i = pos + dir
+					if neighbor in g.cells:
+						fx.beam(center(pos), center(neighbor), color, cell * 0.12, 0.28)
+		if combo > 1:
+			shake(minf(6.0, 1.5 + combo))
+
 	# Tiles that make a special fly into it first.
 	var flying := false
 	for g in step.groups:
@@ -384,7 +401,7 @@ func play_step(step: Dictionary) -> void:
 			volley.tween_callback(_activation_fx.bind(step.activations[i], flights)).set_delay(i * stagger)
 		if step.activations.size() >= 3 or step.activations[0].has("pair"):
 			volley.tween_interval(0.07)
-		shake(6.0 + 2.0 * step.activations.size())
+		shake(minf(12.0, 6.0 + 1.3 * step.activations.size()))
 		Sfx.vibrate(35 + 10 * step.activations.size(), 0.7)
 		await volley.finished
 		if not flights.is_empty() and flights.back().is_running():
@@ -410,7 +427,13 @@ func play_step(step: Dictionary) -> void:
 		_pop(v, c, delay)
 	if not step.cleared.is_empty() and step.score > 0:
 		var at: Vector2 = center_sum / step.cleared.size()
-		_float_text("+" + str(step.score), at, 30 + mini(combo, 6) * 4)
+		var score_text := "+%d" % step.score
+		if combo > 1:
+			score_text += "  ×%d" % combo
+		_float_text(score_text, at, 38 + mini(combo, 5) * 3, UI.GOLD if combo > 1 else UI.CREAM)
+		fx.ring(at, cell * 0.14, cell * (0.62 + 0.12 * mini(combo, 5)), 0.34, UI.GOLD, 5.0)
+		if biggest >= 4 or combo >= 2:
+			fx.sparkle(at, cell, mini(4 + combo, 10))
 	for cr in step.created:
 		var v: TileView = views.get(cr.id)
 		if v == null:
@@ -426,6 +449,7 @@ func play_step(step: Dictionary) -> void:
 		tw.tween_property(v, "scale", Vector2.ONE, 0.12)
 		tw.tween_callback(func(): v.z_index = 0)
 		v.queue_redraw()
+		_float_text(TileView.power_name(cr.special), center(cr.pos) - Vector2(0, cell * 0.4), 30, UI.MINT)
 		fx.ring(center(cr.pos), cell * 0.2, cell * 0.9, 0.35, Color(1, 0.85, 0.5), 8.0)
 		fx.sparkle(center(cr.pos), cell, 6)
 		match cr.special:
@@ -436,7 +460,7 @@ func play_step(step: Dictionary) -> void:
 			S.WISP:
 				Sfx.play("lantern_make", 1.28, -3.0)
 			S.HAND:
-				Sfx.play("hand_make")
+				Sfx.play("lowres", 1.45, -6.0)
 				_animate_hand(v, false)
 			_:
 				Sfx.play("lantern_make")
@@ -452,8 +476,8 @@ func _pop(v: TileView, c: Dictionary, delay: float) -> void:
 	t.tween_callback(func():
 		v.set_state("pop")
 		if c.get("stuck", false):
-			Sfx.play("seal_crack", 1.0, -2.0)
-			fx.ring(v.position, cell * 0.3, cell * 1.6, 0.6, Color(0.8, 0.1, 0.15), 6.0)
+			Sfx.play("lowres", 1.3, -5.0)
+			fx.ring(v.position, cell * 0.3, cell * 1.35, 0.48, UI.MINT, 6.0)
 			shake(8.0)
 		fx.burst(v.position, c.kind if c.special != S.ORB else 4, cell, 6))
 	t.tween_property(v, "scale", Vector2(1.22, 1.22), 0.07).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
@@ -475,7 +499,7 @@ func _activation_fx(act: Dictionary, flights: Array[Tween]) -> void:
 		if names.has(combo):
 			var title: String = names[combo]
 			if combo == "wisp_line" and act.get("carry") == S.HAND:
-				title = "Flying Hand!"
+				title = "Flying Cursor!"
 			callout(title, UI.MINT if act.special == S.WISP else UI.GOLD, 0.08)
 	if combo == "cross" or combo == "wide_cross":
 		var w := 1 if combo == "cross" else 3
@@ -528,13 +552,9 @@ func _activation_fx(act: Dictionary, flights: Array[Tween]) -> void:
 			var v := view_at(act.pos)
 			if v != null:
 				_animate_hand(v, true)
-			Sfx.play("hand_fire")
-			var ghost := Art.tex("board/specials/hand_grab/04_claw")
-			# The hand sweeps the row it chose. Sometimes not the one you meant.
-			fx.beam(Vector2(0, (row + 0.5) * cell), Vector2(cols * cell, (row + 0.5) * cell), Color(0.45, 0.1, 0.2, 0.9), cell * 0.6, 0.5)
-			if ghost != null:
-				for x in cols:
-					fx.spawn(ghost, Vector2((x + 0.5) * cell, (row + 0.5) * cell), Vector2(0, -60), 0.45, cell / 520.0, Color(1, 1, 1, 0.8), 0.0)
+			Sfx.play("glitch", 0.86, -4.0)
+			var y := (row + 0.5) * cell
+			fx.beam(Vector2(0, y), Vector2(cols * cell, y), Color("64e9ce"), cell * 0.36, 0.38)
 			shake(10)
 
 
@@ -764,6 +784,53 @@ func clear_hint() -> void:
 
 # ------------------------------------------------------------ glitches
 
+func show_fault(incident: Dictionary, focus := Vector2i(-1, -1)) -> void:
+	if incident.is_empty():
+		return
+	# Choose a populated row on shaped boards, and follow later player moves.
+	var candidates := grid.keys()
+	if candidates.is_empty():
+		return
+	if not grid.has(focus):
+		var middle := Vector2(cols * 0.5, rows * 0.5)
+		var distance := INF
+		for pos: Vector2i in candidates:
+			var tile := view_at(pos)
+			if tile == null or tile.special != S.NONE or (level_n == 4 and tile.kind != Board.MOON):
+				continue
+			var d := Vector2(pos).distance_squared_to(middle)
+			if d < distance:
+				focus = pos
+				distance = d
+		if not grid.has(focus):
+			focus = candidates[0]
+	var affected := []
+	for pos: Vector2i in candidates:
+		var dy := absi(pos.y - focus.y)
+		var in_band := dy == 0 or (world >= 4 and dy == 1) or (world == 6 and dy == 3)
+		if in_band and (world >= 3 or absi(pos.x - focus.x) <= world):
+			var tile := view_at(pos)
+			if tile != null and tile.special == S.NONE:
+				affected.append(tile)
+	fault.strike(incident.effect, incident.mark, world, size, center(focus), affected)
+	Sfx.play("glitch", 1.24 - 0.105 * world, -10.0 + world * 0.65)
+
+
+func show_power_hint(pos: Vector2i) -> void:
+	clear_hint()
+	var tile := view_at(pos)
+	if tile == null:
+		return
+	tile.set_state("hint_glow")
+	_hint_nodes.append(pos)
+	var label := UI.label("TAP", 24, UI.GOLD, UI.PLUM, 7)
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	label.position = center(pos) - Vector2(cell * 0.5, cell * 0.82)
+	label.size = Vector2(cell, cell * 0.4)
+	overlay.add_child(label)
+	_hint_nodes.append(label)
+
+
 func misprint() -> void:
 	# The face, never the colour or the counters, is briefly misregistered.
 	if views.is_empty() or Save.setting("reduce_flash"):
@@ -887,7 +954,7 @@ func sync_from_board() -> void:
 			_make_view(t.to_dict(p), p)
 
 
-func intro_drop() -> void:
+func intro_drop(upward := false) -> void:
 	## Tiles tumble in row by row when a level opens.
 	busy = true
 	var longest := 0.0
@@ -896,7 +963,7 @@ func intro_drop() -> void:
 		if v == null:
 			continue
 		var to := center(p)
-		v.position = to - Vector2(0, (rows + 1) * cell)
+		v.position = to + Vector2(0, (1.0 if upward else -1.0) * (rows + 1) * cell)
 		var delay: float = 0.05 * (rows - 1 - p.y) + 0.015 * p.x + randf_range(0.0, 0.03)
 		var dur := 0.38
 		_drop(v, to, dur, delay)

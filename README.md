@@ -1,9 +1,8 @@
 # Uncanny Valley
 
-A cute occult match-3 that is really a demon in disguise. Every level you clear breaks one of the sixty seals holding it in.
+A portrait match-3 about an ancient prisoner who learned just enough programming to write a game. Candlewick Meadow runs perfectly for three levels. On the fourth, the display browns out. When it comes back, the guide apologizes for stealing its power to fix a moon.
 
-> **Content warning:** this game contains body horror, disturbing imagery and psychological themes.
-> It isn't meant for children.
+The game contains deliberate visual corruption, simulated app failure, sudden sounds and psychological horror. Reduce flashing is available on the first title screen and in Settings.
 
 Built with Godot 4.7 (GL Compatibility, portrait).
 
@@ -36,12 +35,21 @@ On new campaign boards, finishing with plenty of moves left gradually tightens t
 
 ## Story playtesting (spoilers)
 
-- After taking a spin or claiming a daily reward, the next one becomes available after three **new** board clears or on the next local date. The two rewards keep their own counts. At World 3 the calendar turns into offerings. Replaying a board doesn't advance either reward.
-- A late piggy can precrack the current board, but never a world finale. The player still plays that board; its seal doesn't break twice. Level 50 should end at 10 seals and level 60 at 0.
-- Level 34 starts at zero moves and lets you keep playing. Levels 37 and 45 have finite move budgets and can reach their worlds’ loss scenes.
-- In World 5, leave the board alone for 32 seconds and watch which swap Nibs points to. In World 6, Nibs starts after 24 seconds and can play up to three moves in a row. Repeated unsuccessful swaps bring the offer forward. Touch the board during the warning to take it back. Nibs can meet the goals, but the player opens the seal.
-- The winning match on level 60 breaks the last seal, and the demon steps out of the board. After the ending, you can keep playing ordinary boards with the replacement mascot. A save interrupted after the last clear resumes at the ending.
+The campaign has six chapters of five boards. The binding accepts three like marks set in motion by an outside hand on each of thirty leaves. Nibs can draw the marks, run the program and even suggest a swap. Its own inputs cannot sign the record.
 
-`tests/story_pacing_test.gd` checks seal accounting, ritual pacing, reduced effects and Nibs’s refusal moves. `tests/campaign_ending_test.gd` plays through the last seal, resumes interrupted saves and checks access to the next round.
+| Levels | What happens |
+| --- | --- |
+| 1–3 | Three ordinary puzzles teach swapping, firing a Lantern and recognizing cascades. |
+| 4–10 | The display browns out, a win sound plays twice, and a stuck copy command repeats the frame across the entire screen. Nibs acknowledges the faults. |
+| 11–15 | The game submits a local input and loses its signature. A fractional level address appears on the map. The decoder restarts at the end of 15. |
+| 16–20 | Untranslated terms describe the leaves, the outside hand and the three marks. The move counter underflows, another column leaks into view and the collected letters spell OTHER HAND. |
+| 21–25 | Rows refill backwards, a Lantern compiles as a Cursor, and the author field identifies the prisoner who wrote the game. |
+| 26–30 | Nibs diverts the display's current into the counter. By board 30 the whole image, including its pleas, loses sync. Brief readback intervals return until the player can make the final match and discharge the contract. After the interpreter loses contact, the software catalogue shows GAME MISSING on every launch. |
 
-**Still needs device playtesting:** notched-screen layout, real gravity sensors, calls/auto-lock, audio timing and first-effect frame times on lower-end phones. Notes from Nibs (including the delayed Out postcard) are local **in-game** messages, not push notifications.
+A started campaign from the sixty-board version carries its progress into the corresponding chapter. Two cleared old boards become one signed leaf. A completed save retains its ending. The normal navigation, Back button and relaunch all respect that terminal state.
+
+## Corrupted art
+
+The late mascot, six tile sprites and two playfields contain actual JPEG decoding errors. The art generator flips individual bits inside a copy of the JPEG scan data, decodes the result and saves the exact resulting pixels as a lossless WebP. Restart markers limit the affected rows. The final meadow uses an ImageGen rendition of the opening landscape as its source before this bit-flip pass.
+
+The assets ship with the game. To regenerate them, run `uv run --with Pillow python tools/glitch_art.py`. The script includes the source prompt and reports the flipped bits and changed visible pixels for each image.

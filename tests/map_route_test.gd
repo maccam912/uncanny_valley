@@ -64,7 +64,7 @@ func run() -> void:
 					await process_frame
 		map._scroll_to_y(map.door_rect.get_center().y, false)
 		var door: Rect2 = map.content.get_global_transform() * map.door_rect
-		check(window.encloses(door), "the full 23½ branch door fits")
+		check(window.encloses(door), "the full 11½ branch door fits")
 		var before: int = app.toast_root.get_child_count()
 		_mouse(viewport, door.get_center(), MOUSE_BUTTON_LEFT, true)
 		_mouse(viewport, door.get_center(), MOUSE_BUTTON_LEFT, false)
@@ -74,24 +74,8 @@ func run() -> void:
 	save.data = save.defaults()
 	app.go("map", {}, false)
 	await process_frame
-	check(app.screen.nodes.size() == 10, "the first world opens with the next chapter locked")
+	check(app.screen.nodes.size() == Levels.PER_WORLD, "the first world opens with the next chapter locked")
 	_check_road(app.screen, 2)
-	# A single chapter can be shorter than the space available on a tall
-	# phone. A panel stretched vertically would distort every bend in its road.
-	save.data.ending = "out"
-	save.data.postgame_round = 24
-	viewport.size = Vector2i(720, 2100)
-	await process_frame
-	app.go("map", {}, false)
-	await process_frame
-	var postgame = app.screen
-	check(postgame.nodes.size() == 10 and postgame._find_node(21) != null, "postgame uses its own ten numbered stops")
-	_check_road(postgame, 1)
-	var post_window: Rect2 = postgame.map_window.get_global_rect()
-	for n in [21, 30]:
-		postgame._scroll_to_node(n, false)
-		var marker := Rect2(postgame._node_pos(n) - Vector2.ONE * postgame.NODE_TAP_RADIUS, Vector2.ONE * postgame.NODE_TAP_RADIUS * 2.0)
-		check(post_window.encloses(postgame.content.get_global_transform() * marker), "postgame stop %d fits at its scroll limit" % n)
 	viewport.queue_free()
 	await process_frame
 	root.get_node("Sfx").shutdown()
@@ -126,8 +110,8 @@ func _check_road(map, expected_worlds: int) -> void:
 			full_texture_width = full_texture_width and is_zero_approx(uv[k].x) and is_equal_approx(uv[k + 1].x, 1.0)
 		check(full_texture_width, "world %d uses the whole road texture at every cross-section" % w)
 		var length := curve.get_baked_length()
-		var start := curve.sample_baked(0.05 * length if w == 1 else 0.0, true)
-		var finish := curve.sample_baked(0.95 * length if w == 6 or map.ending != "" else length, true)
+		var start := curve.sample_baked(length * 0.5 / Levels.PER_WORLD if w == 1 else 0.0, true)
+		var finish := curve.sample_baked(length * (1.0 - 0.5 / Levels.PER_WORLD) if w == 6 else length, true)
 		var reversed := centers[-1].distance_to(start) < centers[0].distance_to(start)
 		if reversed:
 			left.reverse()
@@ -162,7 +146,7 @@ func _check_road(map, expected_worlds: int) -> void:
 		for button in map.nodes:
 			if expected_worlds > 1 and Levels.world_of(button.n) != w:
 				continue
-			var fraction := (Levels.local_of(button.n) - 0.5) / 10.0
+			var fraction := (Levels.local_of(button.n) - 0.5) / Levels.PER_WORLD
 			var position: Vector2 = map.content.get_global_transform().affine_inverse() * button.ctrl.get_global_transform() * (button.ctrl.size * 0.5)
 			var expected := curve.sample_baked(length * fraction)
 			var nearest := INF

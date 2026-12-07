@@ -62,7 +62,7 @@ func run() -> void:
 	check(level.session.state == "failed", "attempt ran out of moves")
 	check(save.data.match_total == old_total + level.session.board.matches_made, "failed attempts count")
 
-	await _open_level(26)
+	await _open_level(root.get_node("Director").FIRST.undo)
 	level.def.goals[0].count = 9999
 	for i in 2:
 		await _swap(level.session.board.find_moves()[0])
@@ -78,7 +78,7 @@ func run() -> void:
 		return
 	await _swap(ordinary_moves[0])
 	await _ready_for_move()
-	check(level.session.board.snapshot() == before, "the level 26 undo restored the board")
+	check(level.session.board.snapshot() == before, "the first scripted rewind restored the board")
 	check(level.shown_score == old_score and level.shown_moves == old_moves and level.shown_collected == level.session.collected, "undo rewinds all visible counters")
 	check(save.data.match_total > old_total, "the history retains matches the player saw rewind")
 	app.queue_free()

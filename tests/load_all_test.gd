@@ -2,7 +2,7 @@ extends "res://tests/test_base.gd"
 ## Loads every script so parse and compile errors fail the suite, then boots
 ## the app and opens each screen and popup once to catch errors in _ready.
 
-const SCREENS := ["warning", "terms", "splash", "title", "map", "level", "ending"]
+const SCREENS := ["warning", "terms", "splash", "title", "map", "level", "ending", "missing"]
 const POPUPS := ["SettingsPopup", "AdPlayer", "CharmBook", "DailyPopup", "WheelPopup", "PiggyPopup",
 	"RatePopup", "NotifyPopup", "PactPopup", "LivesPopup", "NamePopup", "LevelStartPopup", "PausePopup"]
 
@@ -18,12 +18,10 @@ func run() -> void:
 	for world in range(1, 7):
 		for path in art.board_cues(world, world >= 5):
 			check(art.tex(path) != null, "board art exists in world %d: %s" % [world, path])
-	for kind in Board.KINDS:
-		var original: Texture2D = art.tile(kind)
-		var warped: Texture2D = art.tile(kind, "idle", 4)
-		var flesh: Texture2D = art.tile(kind, "idle", 6)
-		check(original != null and warped != null and flesh != null and original != warped and warped != flesh,
-				"each world stage has a distinct tile for %s" % Board.KIND_NAMES[kind])
+	for world in range(1, 7):
+		check(art.playfield(world) != null and art.nibs(world) != null, "decoded artwork is packaged for world %d" % world)
+		if world >= 3:
+			check(art.nibs(world).resource_path.ends_with("/page_%d.webp" % world), "the guide uses its databent sprite")
 	var main: Control = load("res://main.tscn").instantiate()
 	root.add_child(main)
 	await _frames(3)
@@ -32,9 +30,14 @@ func run() -> void:
 		if not FileAccess.file_exists("res://scripts/screens/%s.gd" % name):
 			check(false, "screen exists: " + name)
 			continue
+		if name == "ending":
+			root.get_node("Save").data.cleared = range(1, Levels.COUNT + 1)
+		elif name == "missing":
+			root.get_node("Save").finish_epilogue()
 		app.go(name, {"n": 1} if name == "level" else {}, false)
 		await _frames(4)
 		check(app.screen_name == name and is_instance_valid(app.screen), "screen opens: " + name)
+	root.get_node("Save").reset_all()
 	app.go("map", {}, false)
 	await _frames(3)
 	for cls in POPUPS:

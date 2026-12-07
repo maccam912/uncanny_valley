@@ -16,25 +16,33 @@ func run() -> void:
 		check(director.roll(id, first), "%s debuts at level %d" % [id, first])
 		check(not director.roll(id, first), "%s cannot fire twice on one offer" % id)
 
-	director.begin_level(31)
-	director.tick(31, 300.0)
-	for id in director.AMBIENT_COOLDOWNS:
-		check(not director.roll(id, 31), "fresh W4 opens clean: " + id)
+	for n in range(1, Levels.COUNT + 1):
+		var entry: Dictionary = director.incident(n)
+		if n <= 3:
+			director.begin_level(n)
+			director.tick(n, 300.0)
+			check(entry.is_empty() and director.beat_for(n).is_empty(), "board %d starts clean" % n)
+			for id in director.FIRST:
+				check(not director.unlocked(id, n), "board %d keeps %s off" % [n, id])
+		else:
+			check(entry.has("effect") and entry.has("line") and entry.has("mark"), "board %d has a visible fault and its own explanation" % n)
+			check(director.ambient_rate(n) >= director.ambient_rate(n - 1), "fault rate accumulates at board %d" % n)
+		check(director.tip_for_level(n) == director.FIRST_TIP[n - 1], "the first visit loads the clue authored for board %d" % n)
 
 	# Fixed polling order mirrors the screen. The first checker flash used
 	# to take every budget point, starving the other visual and audio cues.
-	director.begin_level(39)
+	director.begin_level(23)
 	var seen := {}
 	for second in 600:
-		director.tick(39, 1.0)
+		director.tick(23, 1.0)
 		var fired := 0
 		for id in director.AMBIENT_COOLDOWNS:
-			if director.roll(id, 39):
+			if director.roll(id, 23):
 				seen[id] = true
 				fired += 1
 		check(fired <= 1, "one cue per offer")
 	for id in director.AMBIENT_COOLDOWNS:
-		check(seen.has(id), "W4-9 offered " + id)
+		check(seen.has(id), "Stitchwood offered " + id)
 
 	save.data.ending = "out"
 	director.begin_level(29)
@@ -55,7 +63,7 @@ func _tips_fit(director) -> void:
 	var ui = load("res://scripts/ui/ui.gd")
 	var box := Vector2(840, 142) * 0.68
 	var authored := {}
-	for world_tips in director.TIPS:
+	for world_tips in [director.FIRST_TIP] + director.TIPS:
 		for t in world_tips:
 			check(not authored.has(t), "loading tip is unique across worlds: " + t)
 			authored[t] = true
@@ -70,7 +78,7 @@ func _tip_rotation(director, save) -> void:
 	var original: Dictionary = save.data.duplicate(true)
 	for world in range(1, director.TIPS.size()):
 		var pool: Array = director.TIPS[world]
-		check(pool.size() >= 10, "world %d can cover its ten boards without repeating a tip" % world)
+		check(pool.size() >= Levels.PER_WORLD, "world %d can cover its five boards without repeating a tip" % world)
 		save._restore({})  # Existing saves can predate tip history.
 		var source = director
 		var restarted = director.get_script().new()
@@ -78,10 +86,12 @@ func _tip_rotation(director, save) -> void:
 		var recent: Array[String] = []
 		for i in pool.size() + 6:
 			if i == pool.size() / 2:
-				source.tip(2 if world == 1 else 1)  # Revisit a different chapter.
+				recent.append(source.tip(2 if world == 1 else 1))  # Revisit a different chapter.
+				if recent.size() > 6:
+					recent.pop_front()
 				save._restore(JSON.parse_string(JSON.stringify(save.data)))
 				source = restarted
-			source.begin_level((world - 1) * 10 + 1)  # Retry the same board.
+			source.begin_level((world - 1) * Levels.PER_WORLD + 1)  # Retry the same board.
 			var chosen: String = source.tip(world)
 			check(pool.has(chosen), "world %d deals its own tone" % world)
 			if i < pool.size():
@@ -116,69 +126,39 @@ func _nibs_lines(director, save) -> void:
 
 
 func _rapid_swaps() -> void:
-	# This player makes a new move as soon as each animation finishes. The
-	# W3-3 display slip must arrive even if they never pause to look for a move.
+	# The player starts as soon as input opens. They can still see the exact
+	# fault and hear its interpretation on every post-tutorial board.
 	var app = load("res://main.tscn").instantiate()
 	root.add_child(app)
-	for n in [3, 23]:
-		await _play_until_cue(app, n)
-	for n in [11, 12]:
-		await _idle_temper(app, n)
+	for n in [1, 2, 3, 4, 8, 17, 24, 30]:
+		app.go("level", {"n": n}, false)
+		var level = app.screen
+		for frame in 900:
+			if level._playing:
+				break
+			await process_frame
+		check(level._playing, "board %d reaches normal input" % n)
+		check((level.board_view.fault.serial == 0) == (n <= 3), "the entry fault first appears on board four")
+		if n > 3:
+			var incident: Dictionary = root.get_node("Director").incident(n)
+			check(level.board_view.fault.mark == incident.mark and level.nibs.bubble_label.text == incident.line,
+					"the mark and the spoken interpretation agree on board %d" % n)
+		if n == 2:
+			var at := Levels.LESSON_LANTERN
+			var session: LevelSession = level.session
+			await level._on_swap(at, at)
+			check(session.state == "won" and session.player_matched and session.moves_made == 1,
+					"the first Lantern tap teaches firing and makes a real three-tile match")
+			app.go("map", {}, false)
+		await process_frame
 	app.queue_free()
 	await process_frame
-
-
-func _play_until_cue(app, n: int) -> void:
-	app.go("level", {"n": n}, false)
-	var level = app.screen
-	var saw_slip := false
-	for frame in 3600:
-		await process_frame
-		if n == 3 and level._phantom_count > 0:
-			saw_slip = true
-			break
-		if n == 23 and app.glitch_rect.visible and app.glitch_mat.get_shader_parameter("block") > 1.0:
-			saw_slip = true
-			break
-		if level._over:
-			break
-		if level._playing:
-			var move: Dictionary = level.session.board.find_moves().front()
-			for cell in [move.a, move.b]:
-				var point: Vector2 = level.board_view.get_global_transform_with_canvas() * level.board_view.center(cell)
-				for pressed in [true, false]:
-					var event := InputEventMouseButton.new()
-					event.button_index = MOUSE_BUTTON_LEFT
-					event.pressed = pressed
-					event.position = point
-					root.push_input(event, true)
-	check(level.session.moves_made > 0 and saw_slip, "level %d cue reaches a player making consecutive swaps" % n)
-
-
-func _idle_temper(app, n: int) -> void:
-	# From W2-2 Nibs loses its temper if the player sits idle, then covers for
-	# it and is back to normal. Before that it only asks if you're there.
-	app.go("level", {"n": n}, false)
 	await process_frame
-	var level = app.screen
-	for frame in 900:
-		if level._playing and not level.board_view.busy:
-			break
-		await process_frame
-	level.idle = 60.0
-	var snapped := false
-	for frame in 30:
-		await process_frame
-		snapped = snapped or level.nibs.anger > 0.0
-	check(snapped == (n >= 12), "level %d idle temper shows: %s" % [n, snapped])
-	if not snapped:
-		return
-	check(level.nibs.bubble_label.text != level.nibs.bubble_label.text.to_upper(), "the plush slips without an early hostile subtitle")
-	for frame in 150:
-		await process_frame
-	check(level.nibs.anger == 0.0 and level.nibs.self_modulate == Color.WHITE, "the face snaps back")
-	check(level._temper_shown and level.nibs.bubble_label.text != level.nibs.bubble_label.text.to_upper(), "a cover line follows")
-	level.idle = 60.0
-	for frame in 30:
-		await process_frame
-		check(level.nibs.anger == 0.0, "one idle temper per level")
+	root.theme = null
+	load("res://scripts/ui/ui.gd").set("theme", null)
+	load("res://scripts/ui/art.gd").get("_decode_materials").clear()
+	load("res://scripts/ui/art.gd").get("_cache").clear()
+	load("res://scripts/ui/art.gd").get("_fonts").clear()
+	load("res://scripts/main.gd").set("app", null)
+	root.get_node("Sfx").shutdown()
+	await process_frame

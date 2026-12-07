@@ -1,6 +1,5 @@
 extends Control
-## Title. It changes with the ending: a sticker on a closed box (Sealed), a gold
-## lock (Never let in), or a spotless valley and a brand-new mascot (Out).
+## The working game. A completed save boots directly into its missing-game record.
 
 var _tap: Label
 var _t := 0.0
@@ -10,9 +9,8 @@ var _reduce_flashing: CheckButton
 
 
 func _ready() -> void:
-	var ending: String = Save.data.get("ending", "")
 	var bg := TextureRect.new()
-	bg.texture = Art.tex({"sealed": "screens/title_sealed", "never": "screens/title_never_let_in", "out": "screens/title_out"}.get(ending, "screens/title"))
+	bg.texture = Art.tex("screens/title")
 	bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -35,22 +33,13 @@ func _ready() -> void:
 	_tap.offset_top = -230
 	_tap.offset_bottom = -150
 	add_child(_tap)
-	if (ProjectSettings.get_setting("playtest/skip_startup_notices", false) and ending == ""
+	if (ProjectSettings.get_setting("playtest/skip_startup_notices", false)
 			and not Save.data.warning_seen and not Save.beat_seen("first_title_play")):
 		_reduce_flashing = UI.reduce_flashing_switch()
 		_reduce_flashing.custom_minimum_size = Vector2(352, 84)
 		add_child(_reduce_flashing)
 		_reduce_flashing.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM, Control.PRESET_MODE_MINSIZE)
 		_reduce_flashing.position.y -= 56
-	if ending == "never":
-		var line := UI.label("You never once let me in.", 30, UI.CREAM, UI.WET_BLACK, 10)
-		line.anchor_left = 0.0
-		line.anchor_right = 1.0
-		line.anchor_top = 1.0
-		line.anchor_bottom = 1.0
-		line.offset_top = -130
-		line.offset_bottom = -80
-		add_child(line)
 	var gear := UI.icon_button("ui/controls/settings", 84)
 	gear.position = UI.safe_rect(get_viewport()).position + Vector2(24, 24)
 	gear.pressed.connect(_open_settings)
@@ -66,15 +55,8 @@ func _ready() -> void:
 	ver.offset_bottom = -10
 	ver.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	add_child(ver)
-	Sfx.music("title" if ending != "sealed" and ending != "never" else "w1")
+	Sfx.music("title")
 	Sfx.ambience("amb_meadow")
-	# The permission was for notes on the next visit, not OS notifications.
-	var due := int(Save.data.out_note_due)
-	if ending == "out" and Save.data.notify_allowed and due > 0 and Time.get_unix_time_from_system() >= due:
-		Save.data.out_note_due = 0
-		Save.save_game()
-		Sfx.play("notify")
-		App.app.toast("A postcard\nIt looks smaller from out here. — Nibs", UI.CREAM, 4.0, 0.56)
 
 
 func _open_settings() -> void:

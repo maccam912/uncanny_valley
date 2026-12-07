@@ -8,8 +8,8 @@ var level
 func run() -> void:
 	save = root.get_node("Save")
 	var director = root.get_node("Director")
-	var schedule := {18: "paper_lift", 35: "borrowed_blink", 47: "screen_seam"}
-	for n in range(1, 61):
+	var schedule := {8: "paper_lift", 18: "borrowed_blink", 24: "screen_seam"}
+	for n in range(1, Levels.COUNT + 1):
 		var beat: String = director.beat_for(n)
 		if schedule.has(n) or beat in schedule.values():
 			check(beat == schedule.get(n, ""), "rare screen beat scheduled on board %d" % n)
@@ -18,19 +18,21 @@ func run() -> void:
 
 	app = load("res://main.tscn").instantiate()
 	root.add_child(app)
+	await _entry_incidents()
 	# An existing player can see an earlier beat by replaying its board.
-	save._restore({"unlocked": 47, "cleared": range(1, 47)})
-	await _open_level(18)
+	save._restore({"unlocked": 24, "cleared": range(1, 24)})
+	await _open_level(8)
 	level.def.goals = [{"type": "score", "target": 1}]
 	level.session.moves_left = 1
 	_swap()
-	await _until(func(): return app.screen_beat_active(), "paper lifts on the results card")
+	await _until(func(): return app.screen_beat_active(), "results image loses a region")
 	var cont: Button = app.popup_root.find_child("Continue", true, false)
-	check(cont != null and cont.disabled and save.beat_seen("paper_lift"), "corner lifts once before Continue")
+	check(cont != null and cont.disabled and save.beat_seen("paper_lift"), "decoder fault plays once before Continue")
 	await _until(func(): return cont != null and not cont.disabled, "results can continue")
-	check(not app.screen_beat_active() and not app.glitch_rect.visible, "ordinary picture returns after the curl")
+	check(not app.screen_beat_active() and not app.glitch_rect.visible, "ordinary picture returns after the decoder recovers")
 
-	await _open_level(35)
+	await _open_level(18)
+	level.def.goals = [{"type": "score", "target": 999999}]
 	save.set_setting("reduce_flash", true)
 	_swap()
 	await _until(func(): return not level.board_view.busy, "reduced-flashing swap finishes")
@@ -50,9 +52,9 @@ func run() -> void:
 	await _until(func(): return level.board_view.input_enabled, "next swap available after blink")
 	check(app.glitch_rect.material == app.glitch_mat and app.glitch_rect.visible and is_equal_approx(app.glitch_mat.get_shader_parameter("true_palette"), 0.18), "world tint returns after the blink")
 
-	await _open_level(47)
+	await _open_level(24)
 	contact = _swap()
-	await _until(func(): return app.screen_beat_active(), "the next chapter beat reaches a level 47 save")
+	await _until(func(): return app.screen_beat_active(), "the next chapter beat reaches a level 24 save")
 	_check_contact("screen_seam", contact)
 	level.on_back()
 	check(app.has_popup() and not app.glitch_rect.visible, "opening pause immediately clears the seam")
@@ -73,8 +75,34 @@ func run() -> void:
 	load("res://scripts/ui/ui.gd").set("theme", null)
 	load("res://scripts/ui/art.gd").get("_cache").clear()
 	load("res://scripts/ui/art.gd").get("_fonts").clear()
+	load("res://scripts/ui/art.gd").get("_decode_materials").clear()
 	load("res://scripts/main.gd").set("app", null)
 	root.get_node("Sfx").shutdown()
+
+
+func _entry_incidents() -> void:
+	var director = root.get_node("Director")
+	for n in range(1, Levels.COUNT + 1):
+		save.set_setting("reduce_flash", n % 2 == 0)
+		await _open_level(n)
+		var fault = level.board_view.fault
+		if n <= 3:
+			check(fault.serial == 0 and not level.seal_label.visible and level._incident.is_empty(), "clean opening board %d" % n)
+		else:
+			var authored: Dictionary = director.incident(n)
+			check(fault.serial == 1 and fault.mark == authored.mark and level.nibs.bubble_label.text == authored.line,
+				"entry fault and matching explanation appear before the first swap on %d" % n)
+			if n in [4, 7]:
+				check(fault._tiles.is_empty() and fault.reveal == 0.0, "the opening dropout recovers before the guide apologizes on %d" % n)
+			else:
+				check(not fault._tiles.is_empty() and fault._tiles.front().material == fault.plate,
+					"the visible fault is applied to a real tile, including in reduced mode on %d" % n)
+		if n == 28:
+			level.def.goals = [{"type": "score", "target": 999999}]
+			_swap()
+			await _until(func(): return level._playing, "the late match settles")
+			check(fault.serial >= 2, "late faults recur during active play")
+	save.set_setting("reduce_flash", false)
 
 
 func _open_level(n: int) -> void:

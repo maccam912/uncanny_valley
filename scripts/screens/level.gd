@@ -9,7 +9,6 @@ var awareness := preload("res://scripts/view/awareness.gd").new()
 var _habits := Habits.new()
 
 var n := 1
-var round_number := 0   # Positive for the boards played after an ending.
 var board_title := ""
 var def: Dictionary
 var world := 1
@@ -18,6 +17,7 @@ var board_view: BoardView
 var nibs: NibsView
 var hud: Control
 var pause_button: TextureButton
+var board_heading: Label
 var moves_label: Label
 var score_label: Label
 var seal_label: Label
@@ -35,15 +35,17 @@ var _hinted := false
 var _over := false
 var _playing := false
 var _ambient_clock := 0.0
+var _fault_quiet := 0.0
 var _plan := {}
-var _phantom_count := 0
 var _extra_moves_used := false
 var _booster_used := false
 var _letters_this_level: Array = []
 var _self_cascade_running := false
-var _cover_pending := false
+var _incident := {}
+var _dialogue_hold := 0.0
+var _readback_plea := ""
+var _readback_shown := false
 var _lucky_announced := false
-var _since_start := 0.0
 var _attempt := 0
 var _away_since := -1.0
 var _temper_shown := false
@@ -61,14 +63,11 @@ var _praise_voiced := false
 func _ready() -> void:
 	var params: Dictionary = get_meta("params", {})
 	_attempt = int(params.get("attempt", 0))
-	if Save.data.ending == "":
-		n = int(params.get("n", 1))
-		def = Save.campaign_level(n)
-		board_title = "Level " + Levels.label(n)
-	else:
-		round_number = clampi(int(params.get("round", Save.data.postgame_round)), 1, int(Save.data.postgame_round))
-		def = Levels.postgame_level(round_number, Save.data.ending)
-		board_title = Levels.postgame_title(Save.data.ending, round_number)
+	n = clampi(int(params.get("n", 1)), 1, Levels.COUNT)
+	def = Save.campaign_level(n)
+	board_title = "Level " + Levels.label(n)
+	_incident = Director.incident(n)
+	_readback_plea = Director.recovery_line(n)
 	world = def.world
 	_plan = _make_plan()
 	var extra := 1 if _plan.ninth_column else 0
@@ -86,16 +85,16 @@ func _make_plan() -> Dictionary:
 	var clean := Director.is_clean_level(n)
 	var w := world
 	# Give the Hollow and Stitchwood loss scenes a board that can always reach them.
-	var can_overdraw := Director.unlocked("negative_moves", n) and not clean and n not in [37, 45]
+	var can_overdraw := Director.unlocked("negative_moves", n) and not clean and n not in [19, 23]
 	var p := {
 		"ninth_column": Levels.ninth_column_rows(n) > 0 and Director.unlocked("ninth_column", n),
 		"charm": Levels.charm_letter_for(n) if Director.unlocked("charm_letters", n) else "",
-		"phantom": Director.unlocked("phantom_hint", n) and (n == 3 or not clean),
+		"phantom": Director.unlocked("phantom_hint", n) and not clean,
 		"lucky": Director.lucky_drops(n),
 		"hand": Director.unlocked("hand", n),
-		"hand_wild": 0.0 if n < 45 else (0.25 if w == 5 else 0.5),
-		"negative": can_overdraw and (n == 34 or w >= 6 or randf() < 0.5),
-		"cannot_fail": w >= 6 and Save.data.get("ending", "") != "out",
+		"hand_wild": 0.0 if n < 24 else (0.25 if w == 5 else 0.5),
+		"negative": can_overdraw and (n == Levels.OVERDRAFT or w >= 6 or randf() < 0.5),
+		"cannot_fail": w >= 6,
 		"self_cascade": Director.unlocked("self_cascade", n) and (n == Director.FIRST.self_cascade or not clean),
 		"undo": Director.unlocked("undo", n) and not clean,
 		"upward": Director.unlocked("upward_refill", n) and (n == Director.FIRST.upward_refill or int(Save.data.loss_streak) > 0),
@@ -126,10 +125,8 @@ func _apply_plan() -> void:
 
 func _build() -> void:
 	bg = TextureRect.new()
-	if round_number > 0:
-		bg.texture = Art.tex("environments/maps/ending_out" if Save.data.ending == "out" else "environments/maps/ending_sealed")
-	else:
-		bg.texture = Art.playfield(world)
+	bg.texture = Art.playfield(world)
+	bg.material = Art.decode_material(world)
 	bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -152,8 +149,6 @@ func _build() -> void:
 	_build_hud()
 
 	nibs = NibsView.new()
-	if round_number > 0:
-		nibs.fixed_portrait = Art.ending_mascot(Save.data.ending)
 	# In World 4 its breathing is the one thing the pause button cannot stop.
 	if world == 4:
 		nibs.process_mode = Node.PROCESS_MODE_ALWAYS
@@ -161,8 +156,6 @@ func _build() -> void:
 	nibs.center_bubble_beside_face = true
 	add_child(nibs)
 	move_child(nibs, board_view.get_index())  # Keep its stage shadow behind the pieces.
-	if world == 5:
-		nibs.rip_stage = clampi((def.local + 2) / 3, 1, 3)
 
 	pause_button = UI.icon_button("ui/controls/pause", 84)
 	pause_button.pressed.connect(_pause)
@@ -180,10 +173,10 @@ func _build_hud() -> void:
 	plaque.size = Vector2(420, 112)
 	plaque.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud.add_child(plaque)
-	var title := UI.label(board_title, 24, UI.CREAM, UI.PLUM, 8)
-	title.position = Vector2(150, 4)
-	title.size = Vector2(420, 34)
-	hud.add_child(title)
+	board_heading = UI.label(board_title, 24, UI.CREAM, UI.PLUM, 8)
+	board_heading.position = Vector2(150, 4)
+	board_heading.size = Vector2(420, 34)
+	hud.add_child(board_heading)
 	goal_box = HBoxContainer.new()
 	goal_box.alignment = BoxContainer.ALIGNMENT_CENTER
 	goal_box.add_theme_constant_override("separation", 26)
@@ -218,13 +211,13 @@ func _build_hud() -> void:
 	moves_caption.position = Vector2(10, 92)
 	moves_caption.size = Vector2(136, 30)
 	hud.add_child(moves_caption)
-	# Rule 2: the seal count is honest from level 1. It just starts very small.
-	var seal_size := mini(26, Director.seal_font_size(world))
-	seal_label = UI.label("Seals %d" % Save.seals_left(), seal_size, Color(1, 1, 1, 0.75), UI.PLUM, 2)
+	# The machine starts exposing its page counter with the first fault.
+	var seal_size := clampi(Director.seal_font_size(world), 17, 22)
+	seal_label = UI.label("Pages left %d" % Save.seals_left(), seal_size, Color(1, 1, 1, 0.75), UI.PLUM, 2)
 	seal_label.position = Vector2(10, 122)
 	seal_label.size = Vector2(136, 34)
 	seal_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	seal_label.visible = Save.data.ending != "out"
+	seal_label.visible = n > 3
 	hud.add_child(seal_label)
 
 	score_label = UI.label("0", 30, UI.CREAM, UI.PLUM, 8)
@@ -308,8 +301,8 @@ func _refresh_hud(instant := false) -> void:
 		else:
 			l.text = str(remaining)
 	score_label.text = UI.number(shown_score)
-	if _takeover_played and all_done and session.state == "playing":
-		score_label.text += "   ·   Your swap opens it." if world >= 5 else "   ·   Your move!"
+	if all_done and session.state == "playing":
+		score_label.text += "   ·   Your move to finish." if session.player_matched else "   ·   Make a match of three."
 	star_bar.value = shown_score
 	for i in 3:
 		var lit: bool = all_done and (i == 0 or shown_score >= def.stars[i])
@@ -323,35 +316,105 @@ func _start() -> void:
 	_set_music()
 	await _loading_card()
 	Sfx.play("level_start", 1.0, -3.0)
-	await board_view.intro_drop()
-	board_view.input_enabled = true
-	_playing = true
-	if round_number > 0:
-		return
-	var line := Director.line(world, "start")
-	if n == 1 and not Save.beat_seen("intro"):
-		line = "Hi, friend! Slide a tile. Line up three alike!"
+	await board_view.intro_drop(n == Director.FIRST.upward_refill)
+	var line := ""
+	if not _incident.is_empty():
+		# The loading card belongs to an older, cleaner frame. Start losing
+		# the scanout only after the actual playfield has reached the display.
+		App.app.start_decoder_cycle()
+		board_view.show_fault(_incident)
+		if n in [4, 7]:
+			await App.app.decoder_dropout(n)
+			if is_queued_for_deletion() or App.app.screen != self:
+				return
+			board_view.fault.restore()
+		elif n == 5:
+			Sfx.play("star", 1.0, -4.0)
+			await get_tree().create_timer(0.23, false).timeout
+			Sfx.play("star", 1.02, -6.0)
+		elif n == 9:
+			Sfx.play("tap", 1.0, -4.0)
+			await get_tree().create_timer(0.17, false).timeout
+			Sfx.play("tap", 0.88, -6.0)
+		# The apology follows the recovered screen; other symptoms hold a
+		# moment so the player sees what the guide is talking about.
+		if n not in [4, 7]:
+			await get_tree().create_timer(0.45, false).timeout
+		line = _incident.line
+		_dialogue_hold = 4.6
+	elif n == 1:
+		line = "Slide one tile. Put three alike in a row!"
 		var moves := session.board.find_moves()
 		if not moves.is_empty():
 			board_view.show_hint(moves[0].a, moves[0].b)
 			nibs.set_pose("point", 2.4)
 			_hinted = true
-		Save.mark_beat("intro")
-	if Save.data.get("left_mid_level", false) and world >= 2:
-		line = "Where did you go? I waited." if world < 4 else Director.fill("You left, {name}. I counted.")
-		Save.data.left_mid_level = false
-	if n == 36 and not Save.beat_seen("lantern_gift"):
-		Save.grant_booster("Lantern")
-		Save.mark_beat("lantern_gift")
-		line = "A lantern for your pocket. You can keep it."
-	elif int(Save.data.get("nibs_sulk", 0)) > 0:
-		line = "..." if world < 4 else Director.fill("You said no, {name}.")
-		nibs.set_pose("sulk", 3.0)
-		Save.data.nibs_sulk = 0
-	nibs.say(line, 3.4)
-	if _plan.beat == "the_hand":
-		await get_tree().create_timer(3.6, false).timeout
-		nibs.say("New special! Match four. Meet the Hand." if world < 6 else "Hand.", 3.0)
+	elif n == 2:
+		line = "Tap the Lantern with the gold ring. Its beam clears the whole row!"
+		_point_to_power(Levels.LESSON_LANTERN)
+		Save.mark_beat("learned/Lantern")
+		_dialogue_hold = 4.5
+	else:
+		line = "When falling pieces match again, you get a cascade!"
+	nibs.say(line, maxf(4.0, _dialogue_hold))
+	Save.data.left_mid_level = false
+	board_view.input_enabled = true
+	_playing = true
+
+
+func _point_to_power(pos: Vector2i) -> void:
+	board_view.show_power_hint(pos)
+	_hinted = true
+
+
+func _teach_available_power() -> bool:
+	if _dialogue_hold > 0.0 or session.goals_met() or (_readback_plea != "" and not _readback_shown):
+		return false
+	for pos: Vector2i in board_view.grid:
+		var tile := board_view.view_at(pos)
+		if tile == null or tile.special == S.NONE or tile.stuck:
+			continue
+		if not Save.beat_seen("learned/pair"):
+			for dir in [Vector2i.RIGHT, Vector2i.DOWN]:
+				var partner := board_view.view_at(pos + dir)
+				if partner != null and partner.special != S.NONE and not partner.stuck:
+					board_view.show_hint(pos, pos + dir, true)
+					_hinted = true
+					nibs.say("Two gold rings side by side! Swipe one onto the other to combine them.", 4.4)
+					_dialogue_hold = 4.4
+					Save.mark_beat("learned/pair")
+					return true
+		var power := TileView.power_name(tile.special)
+		if Save.beat_seen("learned/" + power):
+			continue
+		var lesson := ""
+		match tile.special:
+			S.LINE_H: lesson = "Four in a line made a Lantern. Tap it to sweep its row."
+			S.LINE_V: lesson = "Four in a line made a Lantern. Tap it to sweep its column."
+			S.WISP: lesson = "Four in a square made a Wisp. Tap it to send it to a target."
+			S.BOMB: lesson = "That bent match made a Cauldron. Tap it to blast a 3 × 3 patch."
+			S.ORB: lesson = "Five in a row made a Crystal Ball. Swipe it onto a tile to clear that color."
+			S.HAND: lesson = "The Lantern compiled as a Cursor. Tap it to delete a row."
+		if tile.special == S.ORB:
+			# Keep the arrow consistent with the swipe being taught.
+			for dir in [Vector2i.RIGHT, Vector2i.LEFT, Vector2i.UP, Vector2i.DOWN]:
+				var neighbor := board_view.view_at(pos + dir)
+				if neighbor != null and neighbor.special == S.NONE and not neighbor.stuck:
+					board_view.show_hint(pos, pos + dir, true)
+					_hinted = true
+					break
+		else:
+			_point_to_power(pos)
+		nibs.say(lesson, 4.4)
+		_dialogue_hold = 4.4
+		Save.mark_beat("learned/" + power)
+		return true
+	return false
+
+
+func _remark(line: String, seconds := 3.0) -> void:
+	if _dialogue_hold <= 0.0:
+		nibs.say(line, seconds)
 
 
 func _loading_card() -> void:
@@ -367,7 +430,7 @@ func _loading_card() -> void:
 	var art := UI.texture_rect("ui/cards/loading_tip", Vector2(680, 340))
 	art.position = Vector2((vw.x - 680) / 2.0, vw.y * 0.5 - 170)
 	card.add_child(art)
-	var tip := UI.body(Director.tip(world) if Director.unlocked("loading_tips", n) or world == 1 else Director.tip(1), 30, UI.INK)
+	var tip := UI.body(Director.tip_for_level(n), 30, UI.INK)
 	# The cream banner is the lower part of the art (x 80-920, y 232-374 of
 	# 1000x500). Keep the tip inside it, shrinking the font if it would wrap
 	# past the banner.
@@ -442,11 +505,6 @@ func _on_touch(cell_pos: Vector2i) -> void:
 		_habits.note_press(cell_pos, Time.get_ticks_msec())
 	if _hinted:
 		_hinted = false
-	if world >= 5 and randf() < 0.08 and _playing:
-		# Something on the other side of the glass knocks back.
-		await get_tree().create_timer(0.35, false).timeout
-		Sfx.play("knock", 1.0, -4.0)
-		Sfx.vibrate(60, 1.0)
 
 
 func _on_swap(a: Vector2i, b: Vector2i) -> void:
@@ -472,7 +530,7 @@ func _show_player_swap(a: Vector2i, b: Vector2i, result: Dictionary) -> void:
 			_invalid_swaps += 1
 		await board_view.play_invalid(a, b, result.reason)
 		if result.reason == "stuck":
-			nibs.say(Director.line(world, "stuck") if world >= 2 else "Hmm? That one's shy!", 2.0)
+			_remark(Director.line(world, "stuck") if world >= 2 else "Hmm? That one's shy!", 2.0)
 			if world == 2 and not Save.beat_seen("not_that_one"):
 				Sfx.voice("not_that_one")
 				Save.mark_beat("not_that_one")
@@ -483,12 +541,6 @@ func _show_player_swap(a: Vector2i, b: Vector2i, result: Dictionary) -> void:
 	shown_moves = session.moves_left
 	_refresh_hud()
 	await board_view.play_swap(a, b, result)
-	# A quick player can finish level three without ever waiting for an idle hint.
-	if n == 3 and _plan.phantom and _phantom_count == 0 and (session.moves_made >= 2 or session.state != "playing"):
-		_hinted = true
-		_hint()
-		if session.state != "playing":
-			await get_tree().create_timer(1.0).timeout
 	await _after_move(b)
 
 
@@ -498,15 +550,11 @@ func _on_step(step: Dictionary) -> void:
 	shown_score += step.score
 	for k in Board.KINDS:
 		shown_collected[k] += step.cleared_by_kind[k]
-	if Save.data.ending == "":
-		Save.record_matches(step.cleared_by_kind, step.groups.size())
-	if round_number == 0 and not step.created.is_empty() and not Save.beat_seen("using_powers") and not _over:
-		Save.mark_beat("using_powers")
-		nibs.say("Tap a power-up to fire it. Swipe two together!", 4.0)
+	Save.record_matches(step.cleared_by_kind, step.groups.size())
 	if step.combo >= 2:
 		var word := Director.praise(n, step.combo)
 		board_view.callout(word, UI.PINK if world < 4 else Color("ff4d6d"))
-		if round_number == 0 and step.combo >= 3 and not _praise_voiced and Director.PRAISE_VOICE.has(word):
+		if step.combo >= 3 and not _praise_voiced and Director.PRAISE_VOICE.has(word):
 			# Said once a level, on a big combo, so it stays a treat.
 			_praise_voiced = true
 			_praise_voice(word)
@@ -530,7 +578,7 @@ func _on_eye_refill_landed() -> void:
 	board_view.callout("Lucky!", UI.GOLD, 0.64)
 	if world < 6:
 		Sfx.voice("lucky")
-	nibs.say("All eyes! What are the odds?" if world < 3 else "They blink together.", 2.2)
+	_remark("Every refill copied the same tile. My paste key stuck.", 3.0)
 
 
 func _praise_voice(word: String) -> void:
@@ -567,14 +615,14 @@ func _play_praise_clip(clip: String, pitch := 1.0) -> void:
 
 func _temper(kind: String) -> void:
 	## Nibs loses its temper for a second, then covers for it.
-	if not Director.unlocked("temper", n) or round_number > 0 or nibs.anger > 0.0:
+	if _dialogue_hold > 0.0 or not Director.unlocked("temper", n) or nibs.anger > 0.0:
 		return
 	_temper_shown = true
 	if world == 2:
 		# A bad frame of the plush face, not the late-game voice and threat.
 		nibs.slip_face()
 		await get_tree().create_timer(0.35, false).timeout
-		nibs.say("Dropped a stitch!", 2.0)
+		_remark("Wrong frame. Loading my smile again.", 2.4)
 		return
 	nibs.snap(Director.line(world, "temper_" + kind), 1.25)
 	Sfx.stop_voice()
@@ -617,14 +665,16 @@ func _after_move(destination: Vector2i) -> void:
 		App.app.glitch("tear", 0.18, 0.6)
 		await board_view.rewind_to_board()
 		_refresh_hud(true)
-		_cover_pending = world == 3
+		_remark("You saw it undo that. My input arrived before yours. Restoring your turn.", 3.6)
 	elif _plan.self_cascade and session.state == "playing" and Director.roll("self_cascade", n):
 		await _self_cascade()
-		_cover_pending = world == 3
-	elif _cover_pending and session.state == "playing":
-		# Let the slip pass without comment. Nibs covers on the next ordinary move.
-		_cover_pending = false
-		nibs.say(Director.line(world, "cover"), 2.2)
+		_remark("That was my move. The counter rejects my input.", 3.5)
+	# Short boards still show an incident on entry. Later boards repeat it
+	# after swaps, increasingly often, while the player is actually looking.
+	var cadence := maxi(1, 5 - world)
+	if not _incident.is_empty() and not showing_beat and session.moves_made > 0 and session.moves_made % cadence == 0:
+		board_view.show_fault(_incident, destination)
+		_fault_quiet = 0.0
 	await _settle(destination)
 
 
@@ -636,16 +686,37 @@ func _settle(last_cell := Vector2i.ZERO) -> void:
 		await board_view.play_shuffle(sh)
 	if session.moves_left < 0 and Director.unlocked("negative_moves", n) and not Save.beat_seen("negative"):
 		Save.mark_beat("negative")
-		nibs.say("Keep going." if world < 6 else "Continue.", 2.0)
+		_remark("The balance rolled below zero. It still accepts your input.", 3.2)
 	if session.state == "won":
 		await _win(last_cell)
 	elif session.state == "failed":
 		await _fail()
 	else:
-		if world == 4 and session.moves_left <= 4:
-			nibs.sweating = clampf(1.0 - session.moves_left / 5.0, 0.2, 1.0)
 		_playing = true
 		board_view.input_enabled = true
+		if session.goals_met() and not session.player_matched:
+			_show_signature_hint()
+		else:
+			_teach_available_power()
+
+
+func _show_signature_hint() -> void:
+	var moves := session.board.find_moves()
+	for move: Dictionary in moves:
+		if session.board.tile_at(move.a).special != S.NONE or session.board.tile_at(move.b).special != S.NONE:
+			continue
+		board_view.show_hint(move.a, move.b)
+		_hinted = true
+		var line := "Goal done! Make one match of three to finish."
+		if world >= 3:
+			line = "Goal accepted. Signature missing. Make a match of three yourself."
+		nibs.say(line, 4.0)
+		return
+	# Only powers can move on this layout. Show how to free the grid first.
+	if not moves.is_empty():
+		board_view.show_hint(moves[0].a, moves[0].b)
+		_hinted = true
+		nibs.say("Fire a power-up to make room, then line up three alike.", 4.0)
 
 
 func _undo_roll() -> bool:
@@ -672,7 +743,7 @@ func _self_cascade() -> void:
 			await board_view.play_step(step)
 		_refresh_hud()
 		if session.goals_met():
-			nibs.say("I helped! Your turn." if world < 5 else "I made the matches. You have to open it.", 4.0)
+			_remark("My run passed the goal. The signature field is blank. Your match, please.", 4.0)
 			break
 		await get_tree().create_timer(0.25, false).timeout
 	_self_cascade_running = false
@@ -687,7 +758,7 @@ func on_background() -> void:
 		get_tree().paused = true
 	if _self_cascade_running:
 		_self_cascade_running = false
-	if not _over and round_number == 0:
+	if not _over:
 		# Kept in case the app is closed while away; cleared if they come back.
 		Save.data.left_mid_level = true
 		_away_since = Time.get_ticks_msec() / 1000.0
@@ -708,7 +779,7 @@ func on_resume() -> void:
 		if Director.unlocked("temper", n):
 			_temper("away")
 		else:
-			nibs.say("Where did you go? I waited." if world < 4 else Director.fill("You left, {name}. I counted."), 3.0)
+			_remark("I kept your place in memory.", 3.0)
 
 
 func on_back() -> void:
@@ -718,7 +789,7 @@ func on_back() -> void:
 # ------------------------------------------------------------ idle & ambient
 
 func awareness_interactive() -> bool:
-	return (_playing and not _over and round_number == 0 and _away_since < 0.0
+	return (_playing and not _over and _away_since < 0.0
 		and board_view.input_enabled and not board_view.busy and not _self_cascade_running
 		and not _takeover_animating and _takeover_move.is_empty() and not _takeover_followup)
 
@@ -735,11 +806,20 @@ func _reset_awareness() -> void:
 func _process(delta: float) -> void:
 	if _away_since >= 0.0 or _over or App.app.has_popup() or App.app.screen_beat_active() or not (_playing or session.moves_made > 0):
 		return
+	if _dialogue_hold > 0.0:
+		_dialogue_hold -= delta
+		if _dialogue_hold <= 0.0 and _playing and not board_view.busy:
+			_teach_available_power()
 	if not _takeover_move.is_empty():
 		_takeover_delay -= delta
 		if _takeover_delay <= 0.0:
 			_play_takeover_move()
 		return
+	if world >= 4 and _playing and not board_view.busy:
+		_fault_quiet += delta
+		if _fault_quiet >= 18.0 - 2.0 * world:
+			board_view.show_fault(_incident, board_view.grid.keys().pick_random())
+			_fault_quiet = 0.0
 	Director.tick(n, delta)
 	_ambient_clock += delta
 	if _ambient_clock >= 1.0:
@@ -747,15 +827,20 @@ func _process(delta: float) -> void:
 		_ambient()
 	if not _playing:
 		return
-	_since_start += delta
+	if _readback_plea != "":
+		_update_readback()
 	idle += delta
 	if idle > 5.5 and not _hinted and not board_view.busy:
 		_hinted = true
 		_hint()
 	var patience := 22.0 if world <= 2 else (18.0 if world <= 4 else 14.0)
-	if idle > patience and not _temper_shown and not board_view.busy and Director.unlocked("temper", n):
-		_temper("idle")
-	elif world >= 5 and round_number == 0 and _refusals < (3 if world == 6 else 1) and not board_view.pressing and not board_view.busy:
+	if idle > patience and not _temper_shown and not board_view.busy and Director.unlocked("temper", n) and _dialogue_hold <= 0.0:
+		if _readback_plea != "":
+			_temper_shown = true
+			nibs.say(Director.line(world, "idle"), 3.8)
+		else:
+			_temper("idle")
+	elif world >= 5 and n < Levels.COUNT and _refusals < (3 if world == 6 else 1) and not board_view.pressing and not board_view.busy:
 		var wait := 32.0 if world == 5 else 24.0
 		if Save.frontier_losses(n) >= 2 or int(Save.data.challenge_rating) <= -2:
 			wait = 6.0
@@ -763,6 +848,40 @@ func _process(delta: float) -> void:
 			wait = 1.0
 		if (_takeover_followup or idle >= wait) and not session.goals_met():
 			_offer_takeover()
+
+
+func _update_readback() -> void:
+	var readable := App.app.decoder_readable()
+	if n >= 26:
+		board_heading.text = "INPUT LIVE   ·   FRAME SYNC" if readable else "INPUT LIVE   ·   NO SYNC"
+	if not readable or _readback_shown or _dialogue_hold > 0.0 or board_view.busy or board_view.pressing:
+		return
+	_readback_shown = true
+	var plea := _readback_plea
+	# The suggested move is real, and touch stays live in failed frames.
+	if n == Levels.COUNT and not _hint_final_match():
+		plea = "Move those first. Make room for the eyes. Please. While there’s a picture."
+	nibs.say(plea, 3.8)
+	_dialogue_hold = 3.8
+
+
+func _hint_final_match() -> bool:
+	for move: Dictionary in session.board.find_moves():
+		if move.a == move.b:
+			continue
+		if session.board.tile_at(move.a).special != S.NONE or session.board.tile_at(move.b).special != S.NONE:
+			continue
+		if Board.EYE in session.board.move_kinds(move.a, move.b):
+			board_view.show_hint(move.a, move.b)
+			_hinted = true
+			return true
+	# No direct eye match is available. The goal-aware preview selects a
+	# legal move that collects the most eyes across the resulting cascades.
+	var move := session.takeover_move()
+	if not move.is_empty():
+		board_view.show_hint(move.a, move.b)
+		_hinted = true
+	return false
 
 
 func _offer_takeover() -> void:
@@ -776,9 +895,9 @@ func _offer_takeover() -> void:
 	# drag can go straight into the player's own move on the same tiles.
 	_takeover_delay = 2.6 if _refusals == 0 else 1.6
 	board_view.show_hint(_takeover_move.a, _takeover_move.b, true)
-	var line := "Let me. Touch a tile if you want it back."
+	var line := "Previewing my input. Touch any tile to cancel."
 	if world == 6:
-		line = ["My turn. Touch a tile to stop me.", "I know which one you wanted.", "Your thumb used to go here."][_refusals]
+		line = ["Trying my signature. Touch a tile to cancel.", "Rejected. What if I copy the delay?", "One more sample. Touch to cancel."][_refusals]
 	nibs.say(line, _takeover_delay)
 
 
@@ -812,22 +931,31 @@ func _play_takeover_move() -> void:
 	_takeover_animating = false
 	if session.goals_met():
 		_takeover_followup = false
-		nibs.say("I made the matches. You have to open it.", 4.0)
+		_remark("All goals met. Signature missing. It knows that move was mine.", 4.0)
 	idle = 0.0
 	_hinted = false
 	await _settle()
 
 
 func _hint() -> void:
+	if n == Levels.COUNT and not session.goals_met():
+		_hint_final_match()
+		return
+	if session.goals_met() and not session.player_matched:
+		_show_signature_hint()
+		return
 	var phantom := false
-	if _plan.phantom:
-		if n == 3 and _phantom_count == 0:
-			phantom = true
-		elif n > 3 and Director.roll("phantom_hint", n):
-			phantom = true
+	if n == 2:
+		for pos: Vector2i in board_view.grid:
+			var tile := board_view.view_at(pos)
+			if tile != null and tile.special in [S.LINE_H, S.LINE_V]:
+				_point_to_power(pos)
+				_remark("Tap this Lantern once to fire it.", 3.0)
+				return
+	if _plan.phantom and Director.roll("phantom_hint", n):
+		phantom = true
 	if phantom:
 		_habits.clear_hint()
-		_phantom_count += 1
 		var stage := 1
 		if world == 4:
 			stage = 2
@@ -835,8 +963,7 @@ func _hint() -> void:
 			stage = 3
 		var thumb := board_view.get_local_mouse_position() if board_view.finger == Vector2.INF else board_view.get_global_transform().affine_inverse() * board_view.finger
 		board_view.show_phantom_hint(stage, thumb)
-		if n == 3:
-			Save.mark_beat("phantom_hint_first")
+		_remark("The hint read the wrong address. You can choose another move.", 3.2)
 		return
 	var moves := session.board.find_moves()
 	if moves.is_empty():
@@ -845,8 +972,8 @@ func _hint() -> void:
 	if awareness.listening:
 		_habits.note_hint(m.a, m.b)
 	board_view.show_hint(m.a, m.b)
-	if randf() < 0.4 and not awareness.speaking():
-		nibs.say(Director.line(world, "hint"), 1.6)
+	if randf() < 0.4 and not nibs.is_speaking():
+		_remark(Director.line(world, "hint"), 1.6)
 
 
 func _ambient() -> void:
@@ -863,13 +990,13 @@ func _ambient() -> void:
 		Sfx.skip_bar(world >= 4)
 	elif Director.roll("dead_silence", n):
 		Sfx.dead_silence(4.0)
-	if round_number == 0 and _playing and idle > 14.0 and randf() < 0.08 and not awareness.speaking():
+	if _playing and idle > 14.0 and randf() < 0.08 and not nibs.is_speaking():
 		if world == 5 and not Save.beat_seen("clock_slip"):
 			Save.mark_beat("clock_slip")
 			var clock := Time.get_time_dict_from_system()
-			nibs.say("%02d:%02d on your side. It's always dark here." % [clock.hour, clock.minute], 3.2)
+			_remark("%02d:%02d. My emulator gets its time from your side." % [clock.hour, clock.minute], 3.2)
 		else:
-			nibs.say(Director.line(world, "idle"), 2.2)
+			_remark(Director.line(world, "idle"), 2.2)
 
 
 # ------------------------------------------------------------ endings of a level
@@ -879,7 +1006,7 @@ func _win(last_cell: Vector2i, debug_win := false) -> void:
 	_playing = false
 	board_view.input_enabled = false
 	board_view.clear_hint()
-	if Levels.local_of(n) == 10 and n < Levels.COUNT and Director.unlocked("dead_silence", n) and not Save.is_cleared(n):
+	if Levels.local_of(n) == Levels.PER_WORLD and n < Levels.COUNT and Director.unlocked("dead_silence", n) and not Save.is_cleared(n):
 		await Sfx.dead_silence(1.6)
 	if _plan.beat == "last_seal" and Save.seals_left() == 1 and not Save.is_cleared(n):
 		Save.record_win(n, session.stars(), session.score)
@@ -888,7 +1015,7 @@ func _win(last_cell: Vector2i, debug_win := false) -> void:
 	# Hex Rush spends the remaining moves after the goals have been met.
 	var remaining := session.moves_left
 	await get_tree().create_timer(0.3, false).timeout
-	if session.moves_left > 0 and not debug_win:
+	if n > 2 and session.moves_left > 0 and not debug_win:
 		board_view.callout("Hex Rush!", UI.GOLD)
 		Sfx.play("orb_make", 1.2, -4.0)
 		await get_tree().create_timer(0.6, false).timeout
@@ -909,9 +1036,7 @@ func _win(last_cell: Vector2i, debug_win := false) -> void:
 	var stars := session.stars()
 	var before_seals := Save.seals_left()
 	var first_clear := not Save.is_cleared(n)
-	if round_number > 0:
-		Save.record_postgame_win(round_number, stars, session.score)
-	elif remaining >= 0 and not (debug_win or session.cannot_fail or _extra_moves_used or _booster_used or _takeover_played):
+	if remaining >= 0 and not (debug_win or session.cannot_fail or _extra_moves_used or _booster_used or _takeover_played):
 		Save.record_win(n, stars, session.score, remaining, def.moves)
 	else:
 		Save.record_win(n, stars, session.score)
@@ -921,11 +1046,12 @@ func _win(last_cell: Vector2i, debug_win := false) -> void:
 	if n == 1 and first_clear:
 		await get_tree().create_timer(1.8).timeout
 	if _plan.beat == "double_celebration" and first_clear:
-		# The win celebration plays twice. The second one is a beat late.
-		await get_tree().create_timer(3.4, false).timeout
+		await get_tree().create_timer(1.2, false).timeout
 		Sfx.play("fanfare", 0.985, -3.0)
 		nibs.set_pose("celebrate", 2.0)
 		board_view.callout("Level Complete!", UI.GOLD)
+		nibs.say("Two fanfares? I sent the win sound before you won!", 3.0)
+		await get_tree().create_timer(2.5, false).timeout
 		Save.mark_beat("double_celebration")
 	if _plan.beat == "fake_crash" and first_clear and not Save.beat_seen("fake_crash"):
 		await _fake_crash()
@@ -937,59 +1063,33 @@ func _win(last_cell: Vector2i, debug_win := false) -> void:
 
 
 func _break_last_seal(last_cell: Vector2i) -> void:
-	# Leave the winning swap on screen. The seal opens where the player
-	# touched the glass; the creature steps over the same rim and HUD.
+	# The last valid signature frees the process. Its UI loses its data a
+	# row at a time. The crossed threshold is visible only in the output.
 	App.app.set_persistent_tint(0.0)
 	Sfx.music("", 0.35)
+	Sfx.reversed_underlay(false)
 	Sfx.ambience("")
 	Sfx.stop_voice()
 	pause_button.hide()
 	nibs.hush()
 	nibs.hide()
-	seal_label.text = "Seals 0"
-	var at := board_view.center(last_cell)
-	var well := board_view.get_global_transform_with_canvas() * at
-	var cell_size := board_view.cell * board_view.scale.x
-	var seal := UI.texture_rect("board/seals/intact", Vector2.ONE * cell_size * 1.6)
-	seal.pivot_offset = seal.size / 2.0
-	seal.position = well - seal.pivot_offset
-	add_child(seal)
-	var draw_back := create_tween().set_parallel(true)
-	draw_back.tween_property(board_view.tile_layer, "modulate", Color(0.52, 0.38, 0.48), 0.48)
-	for tile: TileView in board_view.views.values():
-		var offset := tile.position - at
-		var distance := offset.length() / board_view.cell
-		if distance < 2.3:
-			var weight := 1.0 - distance / 2.3
-			draw_back.tween_property(tile, "position", tile.position + offset.normalized() * board_view.cell * weight, 0.48)
-			draw_back.tween_property(tile, "rotation", signf(offset.x) * weight * 0.42, 0.48)
-			draw_back.tween_property(tile, "modulate:a", 1.0 - weight, 0.48)
-	draw_back.tween_property(seal, "scale", Vector2.ONE * 1.35, 0.48)
-	await draw_back.finished
-	seal.texture = Art.tex("board/seals/cracked")
-	Sfx.play("seal_crack")
-	Sfx.vibrate(160)
-	await get_tree().create_timer(0.35, false).timeout
-	seal.texture = Art.tex("board/seals/broken")
-	Sfx.play("creak", 0.72)
-	var figure := UI.texture_rect("characters/finale/nibs_steps_out", Vector2.ONE * 370.0)
-	figure.pivot_offset = figure.size * 0.5
-	figure.position = well - figure.pivot_offset
-	figure.scale = Vector2.ONE * 0.08
-	add_child(figure)
-	var safe := UI.safe_rect(get_viewport())
-	var rim := board_view.get_global_transform_with_canvas() * board_view.frame_rect()
-	var ledge := Vector2(safe.get_center().x, rim.position.y + cell_size * 1.4)
-	var step := create_tween().set_parallel(true).set_trans(Tween.TRANS_SINE)
-	step.tween_property(figure, "position", ledge - figure.pivot_offset, 1.15)
-	step.tween_property(figure, "scale", Vector2.ONE, 1.15)
-	await step.finished
-	Sfx.play("thud", 0.7)
+	seal_label.text = "Pages left 0"
+	score_label.text = "30 / 30   •   OUTSIDE INPUT ACCEPTED"
+	var erase := create_tween().set_parallel(true)
+	for pos: Vector2i in board_view.grid:
+		var tile := board_view.view_at(pos)
+		if tile == null:
+			continue
+		var delay := 0.04 * absi(pos.y - last_cell.y) + 0.009 * pos.x
+		erase.tween_property(tile, "modulate:a", 0.0, 0.32).set_delay(delay)
+	Sfx.play("lowres", 0.66, -3.0)
+	await erase.finished
 	Sfx.voice("thank_you")
-	var cross := create_tween().set_parallel(true).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-	cross.tween_property(figure, "scale", Vector2.ONE * 2.0, 0.85)
-	cross.tween_property(figure, "position:y", safe.position.y - figure.size.y * 0.65, 0.85)
-	await cross.finished
+	var shutdown := create_tween().set_parallel(true)
+	shutdown.tween_property(board_view, "modulate:a", 0.0, 0.55)
+	shutdown.tween_property(bg, "modulate", Color(0.08, 0.06, 0.10), 0.55)
+	await shutdown.finished
+	await get_tree().create_timer(0.55, false).timeout
 	App.app.go("ending")
 
 
@@ -1000,14 +1100,14 @@ func _exit_tree() -> void:
 
 
 func _fail() -> void:
-	if round_number == 0 and not _extra_moves_used:
+	if not _extra_moves_used:
 		Save.record_exhaustion(n)
 	Save.flush_matches()
 	_over = true
 	_playing = false
 	board_view.input_enabled = false
 	Sfx.play("fail", 1.0, -2.0)
-	if Director.unlocked("temper", n) and round_number == 0 and (not Save.beat_seen("temper_fail") or randf() < 0.35):
+	if Director.unlocked("temper", n) and (not Save.beat_seen("temper_fail") or randf() < 0.35):
 		# The first loss after the costume starts slipping always gets this.
 		Save.mark_beat("temper_fail")
 		await _temper("fail")
@@ -1015,10 +1115,8 @@ func _fail() -> void:
 	else:
 		nibs.set_pose("sulk", 3.0)
 		nibs.say(Director.line(world, "lose"), 2.6)
-	if world == 4:
-		nibs.sweating = 1.0
 	var p := FailPopup.new()
-	p.setup(n, world, _extra_moves_used or round_number > 0)
+	p.setup(n, world, _extra_moves_used)
 	App.app.open_popup(p)
 	var choice = await p.closed
 	match choice:
@@ -1032,14 +1130,12 @@ func _fail() -> void:
 			board_view.input_enabled = true
 			nibs.say("Five more! Yay!" if world < 4 else "Five more.", 2.0)
 		"retry":
-			if round_number == 0:
-				Save.record_loss()
-				Save.spend_life()
-			App.app.go("level", {"n": n, "round": round_number, "attempt": _attempt + 1})
+			Save.record_loss()
+			Save.spend_life()
+			App.app.go("level", {"n": n, "attempt": _attempt + 1})
 		_:
-			if round_number == 0:
-				Save.record_loss()
-				Save.spend_life()
+			Save.record_loss()
+			Save.spend_life()
 			_leave_to_map(false)
 
 
@@ -1069,10 +1165,9 @@ func _pause() -> void:
 		var center := Vector2i(board_view.cols / 2, board_view.rows / 2)
 		await _win(center, true)
 	elif choice == "quit":
-		if round_number == 0:
-			Save.data.quits = int(Save.data.quits) + 1
-			Save.data.left_mid_level = true
-			Save.record_loss()
+		Save.data.quits = int(Save.data.quits) + 1
+		Save.data.left_mid_level = true
+		Save.record_loss()
 		# Replace the screen before an interrupted cascade can resume behind the map.
 		App.app.set_persistent_tint(0.0)
 		App.app.go("map", {"from": n, "won": false}, false)
@@ -1080,13 +1175,15 @@ func _pause() -> void:
 
 func _leave_to_map(won: bool) -> void:
 	App.app.set_persistent_tint(0.0)
-	App.app.go("map", {"from": round_number if round_number > 0 else n, "won": won})
+	App.app.go("map", {"from": n, "won": won})
 
 
 func _fake_crash() -> void:
 	## W3-10: the board freezes, the screen goes black, the app "relaunches".
 	Save.mark_beat("fake_crash")
 	Save.data.crash_done = true
+	nibs.say("Watchdog tripped. I tried to start the next page twice. Hold on to this screen.", 3.4)
+	await get_tree().create_timer(3.5, false).timeout
 	Sfx.silence(true)
 	Sfx.play("freeze", 1.0, 0.0, "Taps")
 	Sfx.vibrate(400, 1.0)
@@ -1096,5 +1193,5 @@ func _fake_crash() -> void:
 	Sfx.music("")
 	await get_tree().create_timer(2.2, false).timeout
 	Sfx.silence(false)
-	App.app.go("splash", {"missing_eye": true, "next": "map"}, false)
+	App.app.go("splash", {"restore_buffer": true, "next": "map"}, false)
 	App.app.black(0.0, 0.6)

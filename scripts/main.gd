@@ -15,6 +15,7 @@ var popup_root: Control
 var toast_root: Control
 var glitch_rect: ColorRect
 var glitch_mat: ShaderMaterial
+var display_signal := preload("res://scripts/view/display_signal.gd").new()
 var fade: ColorRect
 var args := {}
 var _glitch_tween: Tween
@@ -62,6 +63,8 @@ func _ready() -> void:
 	glitch_rect.visible = false
 	glitch_layer.add_child(glitch_rect)
 
+	add_child(display_signal)
+
 	var fade_layer := CanvasLayer.new()
 	fade_layer.layer = 60
 	add_child(fade_layer)
@@ -91,7 +94,7 @@ func _parse_args() -> void:
 		Save.reset_all()
 	if args.has("unlock"):
 		# Debug: pretend every level before this one is cleared.
-		var to := int(args.unlock)
+		var to := clampi(int(args.unlock), 1, Levels.COUNT)
 		for n in range(1, to):
 			if not Save.is_cleared(n):
 				Save.data.cleared.append(n)
@@ -117,28 +120,39 @@ func _first_screen() -> String:
 	return startup_screen()
 
 
+func _terminal_screen() -> String:
+	if Save.release_pending() or (Save.data.ending == "out" and Save.data.out_epilogue_pending):
+		return "ending"
+	if Save.data.ending != "":
+		return "missing"
+	return ""
+
+
 func startup_screen() -> String:
+	var terminal := _terminal_screen()
+	if terminal != "":
+		return terminal
 	if not ProjectSettings.get_setting("playtest/skip_startup_notices", false):
 		if not Save.data.warning_seen:
 			return "warning"
 		if not Save.data.terms_accepted:
 			return "terms"
-	if Save.release_pending() or Save.data.out_epilogue_pending:
-		return "ending"
-	if Save.data.ending != "":
-		return "title"
 	return "splash"
 
 
 func go(name: String, params := {}, with_fade := true) -> void:
 	if _busy:
 		return
-	# Older saves can already be standing at the open door or partway
-	# through the retired finale. Their last match has opened it, too.
-	if name == "finale":
-		name = "ending" if Save.release_pending() or Save.data.ending != "" else "map"
-	elif name in ["map", "level"] and Save.release_pending():
-		name = "ending"
+	# Resolve the saved state for every route, including links left open in an
+	# older build and command-line screen shortcuts.
+	var terminal := _terminal_screen()
+	if terminal != "":
+		name = terminal
+		params = {}
+	elif name in ["ending", "finale", "missing"]:
+		name = "map"
+	if name in ["ending", "missing"] and name == screen_name and not Save.release_pending():
+		return
 	_busy = true
 	if name == "level" and not params.has("n"):
 		params["n"] = int(args.get("level", Save.data.unlocked))
@@ -147,7 +161,8 @@ func go(name: String, params := {}, with_fade := true) -> void:
 		tw.tween_property(fade, "modulate:a", 1.0, 0.22)
 		await tw.finished
 	_stop_screen_beat()
-	for c in popup_root.get_children():
+	set_persistent_tint(0.0)
+	for c in popup_root.get_children() + toast_root.get_children():
 		c.queue_free()
 	if screen != null:
 		screen.queue_free()
@@ -158,6 +173,12 @@ func go(name: String, params := {}, with_fade := true) -> void:
 	s.set_meta("params", params)
 	screen_name = name
 	screen = s
+	var page := 0
+	if name == "level":
+		page = clampi(int(params.n), 1, Levels.COUNT)
+	elif name == "map":
+		page = clampi(int(Save.data.unlocked), 1, Levels.COUNT)
+	display_signal.set_page(page, name == "map")
 	add_child(s)
 	move_child(s, 1)
 	if with_fade:
@@ -167,6 +188,9 @@ func go(name: String, params := {}, with_fade := true) -> void:
 
 
 func open_popup(p: Control) -> Control:
+	if screen_name in ["ending", "missing"]:
+		p.queue_free()
+		return p
 	_stop_screen_beat()
 	popup_root.add_child(p)
 	return p
@@ -185,11 +209,15 @@ func is_foreground_screen(owner_screen: Control) -> bool:
 
 
 func toast(text: String, color := UI.CREAM, hold := 1.6, y := 0.22) -> void:
+	if screen_name in ["ending", "missing"]:
+		return
 	var l := UI.label(text, 40, color, UI.PLUM, 12)
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	l.custom_minimum_size = Vector2(620, 0)
 	toast_root.add_child(l)
 	await get_tree().process_frame
+	if not is_instance_valid(l) or l.is_queued_for_deletion():
+		return
 	l.position = Vector2((size.x - l.size.x) / 2.0, size.y * y)
 	l.pivot_offset = l.size / 2.0
 	UI.pop_in(l)
@@ -200,6 +228,18 @@ func toast(text: String, color := UI.CREAM, hold := 1.6, y := 0.22) -> void:
 
 
 # ------------------------------------------------------------ glitches
+
+func start_decoder_cycle() -> void:
+	display_signal.start_play()
+
+
+func decoder_dropout(n: int) -> void:
+	await display_signal.dropout(n)
+
+
+func decoder_readable() -> bool:
+	return display_signal.readable()
+
 
 func screen_beat_active() -> bool:
 	return glitch_rect.material != glitch_mat
@@ -220,8 +260,6 @@ func play_screen_beat(beat: String, contact := Vector2(0.5, 0.5)) -> bool:
 	mat.shader = load("res://scripts/shaders/%s.gdshader" % beat)
 	if beat != "paper_lift":
 		mat.set_shader_parameter("contact", contact)
-	if beat == "screen_seam":
-		mat.set_shader_parameter("eye_plate", Art.tex("board/ninth_column/eye"))
 	if _glitch_tween and _glitch_tween.is_valid():
 		_glitch_tween.kill()
 	glitch_rect.material = mat
@@ -338,3 +376,7 @@ func _on_back() -> void:
 	else:
 		_leaving()
 		get_tree().quit()
+
+
+func _exit_tree() -> void:
+	Art._decode_materials.clear()

@@ -1,10 +1,10 @@
 class_name AdPlayer
 extends Modal
 ## "Watch an ad." The ads are fakes made in-engine: a trailer for this very game,
-## then products that don't exist, then an empty room, then Nibs into the camera.
+## then products assembled from the binding and the app's rejected input log.
 ## Watching to the end counts as a yes.
 
-const LENGTH := 15.0
+const LENGTH := 9.0
 
 var world := 1
 var level_n := 1
@@ -15,7 +15,6 @@ var _bar: ProgressBar
 var _close: Button
 var _done := false
 var _kind := "trailer"
-var _nibs: NibsView
 
 
 func build() -> void:
@@ -29,7 +28,7 @@ func build() -> void:
 	elif world == 4:
 		_kind = ["empty_room", "dream_polish", "bottled_hour"][ads_seen % 3]
 	else:
-		_kind = "nibs"
+		_kind = "loopback"
 	var head := UI.label("Ad", 24, UI.CREAM, UI.PLUM, 6)
 	head.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	box.add_child(head)
@@ -54,15 +53,9 @@ func build() -> void:
 			_screen.texture = Art.tex("screens/ad_bottled_hour")
 		"dream_polish":
 			_screen.texture = Art.tex("screens/ad_dream_polish")
-		"empty_room":
-			_screen.texture = Art.tex("environments/interiors/empty_room")
-		"nibs":
-			_nibs = NibsView.new()
-			_nibs.set_world(5)
-			_nibs.size = Vector2(520, 490)
-			_nibs.position = Vector2(50, -20)
-			_nibs.scale = Vector2(1.0, 1.0)
-			frame.add_child(_nibs)
+		"loopback":
+			_screen.texture = Art.playfield(world)
+			_screen.material = Art.decode_material(world)
 	_caption = UI.label("", 30, UI.CREAM, UI.WET_BLACK, 10)
 	_caption.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_caption.size = Vector2(600, 110)
@@ -83,7 +76,7 @@ func build() -> void:
 	if _kind == "empty_room":
 		Sfx.music("")
 		Sfx.ambience("amb_room")
-	elif _kind == "nibs":
+	elif _kind == "loopback":
 		Sfx.music("")
 
 
@@ -97,19 +90,19 @@ func _process(delta: float) -> void:
 	var lines: Array = []
 	match _kind:
 		"trailer":
-			lines = ["UNCANNY VALLEY", "The cutest puzzle in the valley!", "\"I can't stop playing!\"  ★★★★★", "Match. Smile. Stay.", "Download now. You already did."]
+			lines = ["UNCANNY VALLEY", "Line up three little moons.", "Make a Lantern with four in a row.", "Tap it and light up a whole row!", "Five more moves coming up."]
 		"bottled_hour":
-			lines = ["BOTTLED HOUR™", "Lost an hour? Get it back!", "Uncork anytime. Hours never expire.", "Side effects: none you'll remember.", "Ask your valley about Bottled Hour."]
+			lines = ["BOTTLED HOUR", "Extra time for a slow computer.", "The clock gets an hour.", "You get the same frame.", "I think I sold it the minute hand."]
 		"dream_polish":
-			lines = ["DREAM POLISH", "For dreams that shine.", "One coat and you'll never wake up dull.", "Not tested on dreamers.", "Dream Polish. Stay asleep."]
+			lines = ["DREAM POLISH", "A clean colour with every coat.", "Today's colour is 256.", "The box only holds 255.", "I will paint the rest by hand."]
 		"empty_room":
-			lines = ["", "", "", "", ""]
-		"nibs":
-			lines = ["Please.", "It's so small in here.", Director.fill("{name}, you can hear me."), "Just a few more seals.", "Please."]
+			lines = ["Available ad space", "IMAGE BUFFER EMPTY", "I left space for an advertiser.", "Nobody could reach my address.", "I'll give you the moves anyway."]
+		"loopback":
+			lines = ["Playback  /  local input", "Three moons. A perfect move.", "Witness address equals author.", "Rejected. Every time.", "Five more moves. Will you try?"]
 	var idx := clampi(int(_t / LENGTH * lines.size()), 0, lines.size() - 1)
 	if _caption.text != lines[idx]:
 		_caption.text = lines[idx]
-		if _kind == "nibs":
+		if _kind == "loopback":
 			Sfx.babble(5)
 	if _t >= LENGTH:
 		_done = true

@@ -5,27 +5,33 @@ var hand := false
 
 func build() -> void:
 	title("Power-ups", 46)
-	text("Tap one to fire it. Swipe it onto a neighbor to fire from there.", 25)
-	_recipe("board/specials/wisp", "Wisp", "A 2 × 2 square. Clears nearby tiles and flies to a target.")
+	text("Tap a gold-ringed piece to fire it. Swipe it one space to fire from the new square.", 25)
 	if hand:
-		_recipe("board/specials/hand_grab/04_claw", "Hand", "Four in a line. Grabs a whole row.")
+		_recipe("Cursor", "", "Four in a line", "Deletes a row. A bad address can send it to another row.")
 	else:
-		_recipe("board/specials/lantern_idle", "Lantern", "Four in a line. Clears the row or column its arrows point to.")
-	_recipe("board/specials/cauldron", "Cauldron", "A T or L. Blasts the surrounding 3 × 3 tiles.")
-	_recipe("board/specials/crystal_ball_idle", "Crystal Ball", "Five in a line. Swipe onto a tile to clear its color.")
-	text("Swipe two power-ups together. Try sending a Cauldron across the board with a Wisp.", 24)
+		_recipe("Lantern", "board/specials/lantern_idle", "Four in a line", "The arrows show which row or column it clears.")
+	_recipe("Wisp", "board/specials/wisp", "A square of four", "Hits nearby tiles, then flies to a target. It seeks glowing goals.")
+	_recipe("Cauldron", "board/specials/cauldron", "A T or an L", "Blasts the nine squares around its center, including its own.")
+	_recipe("Crystal Ball", "board/specials/crystal_ball_idle", "Five in a line", "Swipe onto a tile to clear its color. A tap clears the most common color.")
+	text("Swipe two neighboring power-ups together. A Wisp can carry a Cauldron's blast!", 24)
 	add_button("Back", "secondary", null, 300)
 
 
-func _recipe(path: String, label: String, recipe: String) -> void:
+func _recipe(power: String, path: String, pattern: String, effect: String) -> void:
 	var line := row()
-	line.add_child(UI.texture_rect(path, Vector2(64, 64)))
+	if path == "":
+		var icon := Control.new()
+		icon.custom_minimum_size = Vector2(64, 64)
+		icon.draw.connect(func(): TileView.draw_cursor(icon, Rect2(Vector2.ZERO, icon.size)))
+		line.add_child(icon)
+	else:
+		line.add_child(UI.texture_rect(path, Vector2(64, 64)))
 	var copy := VBoxContainer.new()
 	copy.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	line.add_child(copy)
-	var name_label := UI.label(label, 26, UI.INK, UI.PLUM, 0)
+	var name_label := UI.label(power + "  ·  " + pattern, 26, UI.INK, UI.PLUM, 0)
 	name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	copy.add_child(name_label)
-	var body := UI.body(recipe, 23)
+	var body := UI.body(effect, 23)
 	body.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	copy.add_child(body)

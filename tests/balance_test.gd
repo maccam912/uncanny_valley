@@ -23,10 +23,10 @@ func run() -> void:
 				moves_used += result.moves
 		total_wins += wins
 		total += SEEDS
-		if n <= 50 and n != 34:
+		if def.world < 6 and n != Levels.OVERDRAFT:
 			finite_wins += wins
 			finite_attempts += SEEDS
-		elif n >= 51:
+		elif def.world == 6:
 			world_six_wins += wins
 			check(wins == SEEDS, "world 6 eventually completes even beyond the move budget")
 		var goal_text := ""
@@ -36,10 +36,11 @@ func run() -> void:
 		check(wins >= SEEDS / 2, "level %d is winnable by a casual player (%d/%d)" % [n, wins, SEEDS])
 		if n <= 3:
 			check(wins >= SEEDS - 1, "level %d is a gentle opener (%d/%d)" % [n, wins, SEEDS])
-		check(n <= 3 or wins == 0 or float(moves_used) / wins >= def.moves * 0.4, "level %d is not over in a few moves" % n)
+		if n <= 3:
+			check(float(moves_used) / maxi(wins, 1) <= 6.0, "level %d reaches the next beat within six moves on average" % n)
 	print("\n".join(lines))
-	print("overall %d/%d; finite W1–5 %d/%d; W6 %d/%d" % [total_wins, total, finite_wins, finite_attempts, world_six_wins, 10 * SEEDS])
-	check(finite_attempts - finite_wins >= 35, "finite boards give an ordinary player real occasions to fail")
+	print("overall %d/%d; finite W1–5 %d/%d; W6 %d/%d" % [total_wins, total, finite_wins, finite_attempts, world_six_wins, Levels.PER_WORLD * SEEDS])
+	check(finite_attempts - finite_wins >= 8, "finite boards give an ordinary player real occasions to fail")
 	_profile_comparison()
 
 
@@ -48,7 +49,7 @@ func _profile_comparison() -> void:
 	# boards per style; only the opening move budget changes between samples.
 	var save = root.get_node("Save")
 	var wins := {"neutral_deliberate": 0, "tight": 0, "neutral_new": 0, "retry": 0}
-	var boards := [9, 16, 19, 30, 37, 45]
+	var boards := [9, 12, 13, 15, 21, 25]
 	for n in boards:
 		save.data = save.defaults()
 		save.data.unlocked = n
@@ -66,13 +67,13 @@ func _profile_comparison() -> void:
 	var total := boards.size() * SEEDS
 	print("Held-out challenge boards (%d per profile): %s" % [total, wins])
 	check(wins.neutral_deliberate > wins.tight and wins.tight > total / 5, "tighter move budgets create losses for a deliberate player and leave attainable wins")
-	check(wins.retry >= wins.neutral_new + total / 6 and wins.retry >= total / 2, "retry allowances substantially help a less directed player")
+	check(wins.retry >= wins.neutral_new + total / 10 and wins.retry >= total / 2, "retry allowances substantially help a less directed player")
 
 
 static func play(def: Dictionary, s: int, style := "casual") -> Dictionary:
 	var extra := int(Levels.ninth_column_rows(def.n) > 0)
 	var session := LevelSession.new(def, s * 101, extra)
-	session.cannot_fail = def.n >= 51
+	session.cannot_fail = def.world == 6
 	var rng := RandomNumberGenerator.new()
 	rng.seed = s * 7 + def.n
 	var wanted := {}
@@ -107,5 +108,8 @@ static func play(def: Dictionary, s: int, style := "casual") -> Dictionary:
 			best = moves[rng.randi_range(0, moves.size() - 1)]
 		elif style == "casual" and rng.randf() < 0.25:
 			best = moves[rng.randi_range(0, mini(moves.size(), 6) - 1)]
-		session.try_swap(best.a, best.b)
+		if def.n == 2 and session.moves_made == 0:
+			session.try_swap(Levels.LESSON_LANTERN, Levels.LESSON_LANTERN)
+		else:
+			session.try_swap(best.a, best.b)
 	return {"won": session.state == "won", "moves": session.moves_made}

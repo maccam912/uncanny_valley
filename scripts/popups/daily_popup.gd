@@ -18,7 +18,7 @@ func build() -> void:
 	var claimed_today: bool = not Save.ritual_ready(Save.data.login_last)
 	title("Daily offering" if offering else "Daily bonus!", 46, UI.BLOOD if offering else UI.PINK)
 	if not claimed_today:
-		text("Three new boards, one more offering. Or come back tomorrow." if offering else "Clear three new boards after each reward, or come back tomorrow.", 24)
+		text("“I meant to program Receive. Now the rewards go the other way.”" if offering else "Clear three new boards after each reward, or come back tomorrow.", 24)
 	var grid := GridContainer.new()
 	grid.columns = 5 if offering else 4
 	grid.add_theme_constant_override("h_separation", 10)
@@ -79,7 +79,7 @@ func finish(value) -> void:
 			Save.data.offering_day = (int(Save.data.offering_day) + 1) % OFFERING.size()
 			Save.say_yes(feature)
 			Sfx.play("claim", 0.8)
-			App.app.toast("Thank you.", UI.CREAM, 1.2)
+			App.app.toast("Received on this side.", UI.CREAM, 1.5)
 		else:
 			var day := posmod(int(Save.data.login_day), LOGIN.size())
 			var reward: Array = LOGIN[day]

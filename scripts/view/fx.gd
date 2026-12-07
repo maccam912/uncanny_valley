@@ -87,9 +87,9 @@ func burst(pos: Vector2, kind: int, cell: float, amount := 7) -> void:
 		spawn(pop, pos, Vector2.ZERO, 0.28, cell / 260.0, col.lightened(0.2), 0.0, 0.0, cell / 120.0)
 	var glint := Art.tex("effects/particles/glint")
 	for i in amount:
-		var a := randf() * TAU
-		var sp := randf_range(180, 520) * cell / 80.0
-		spawn(glint, pos, Vector2(cos(a), sin(a)) * sp, randf_range(0.35, 0.6), randf_range(0.06, 0.13) * cell / 80.0, col.lightened(0.35), 700.0, randf_range(-6, 6))
+		var a := (i + randf_range(-0.22, 0.22)) * TAU / amount
+		var sp := randf_range(130, 340) * cell / 80.0
+		spawn(glint, pos, Vector2(cos(a), sin(a)) * sp, randf_range(0.36, 0.59), randf_range(0.09, 0.17) * cell / 80.0, col.lightened(0.35), 700.0, randf_range(-6, 6))
 
 
 func sparkle(pos: Vector2, cell: float, n := 4) -> void:
@@ -126,16 +126,11 @@ func bolt(from: Vector2, to: Vector2, color := Color(0.8, 0.6, 1.0), life := 0.3
 	bolts.append({"points": pts, "life": life, "max": life, "color": color})
 
 
-func confetti(rect: Rect2, count: int, teeth := 0, adult := false) -> void:
-	## Level-complete confetti. From W2-10 a few tiny teeth are mixed in.
+func confetti(rect: Rect2, count: int) -> void:
 	var texes := [Art.tex("effects/particles/confetti_coral"), Art.tex("effects/particles/confetti_violet"), Art.tex("effects/particles/glint")]
-	var tooth := Art.tex("effects/particles/adult_tooth" if adult else "effects/particles/baby_tooth")
 	for i in count:
 		var pos := Vector2(randf_range(rect.position.x, rect.end.x), rect.position.y - randf_range(0, 200))
 		var vel := Vector2(randf_range(-160, 160), randf_range(80, 420))
 		var tex: Texture2D = texes[i % texes.size()]
 		var col := Color.from_hsv(randf(), 0.35, 1.0) if i % 3 == 2 else Color.WHITE
 		spawn(tex, pos, vel, randf_range(2.2, 3.4), randf_range(0.1, 0.17), col, 260.0, randf_range(-5, 5), 0.0, 0.7)
-	for i in teeth:
-		var pos := Vector2(randf_range(rect.position.x, rect.end.x), rect.position.y - randf_range(0, 240))
-		spawn(tooth, pos, Vector2(randf_range(-100, 100), randf_range(60, 300)), randf_range(2.4, 3.4), randf_range(0.07, 0.11) * (1.4 if adult else 1.0), Color.WHITE, 300.0, randf_range(-3, 3), 0.0, 0.7)

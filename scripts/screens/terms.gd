@@ -14,31 +14,24 @@ const SHORT := """[b]Terms of Play[/b]
 
 5. Please take breaks."""
 
-const UPDATED := """[b]We've updated our Terms[/b]
+const UPDATED := """[b]Untranslated strings found[/b]
 
-[i]Effective when you tap Accept.[/i]
+[i]Nibs put these in the Terms field. It was the only box that took the old alphabet.[/i]
 
-1. Uncanny Valley is free. There are no purchases, no real ads and no account.
+[b]I   FOLIA XXX[/b]
+Thirty leaves in the binding. The computer calls them records. Each time you finish a different board, one record closes.
 
-2. Your progress is saved on this device only. Nothing is sent anywhere.
+[b]II   SIGNA TRIA[/b]
+On each leaf three like marks must vanish together. The marks may take any shape. A candle with a smile qualifies as a mark.
 
-3. "Lives," "coins," "ads" and "offers" in the game are part of the story. None of them cost anything.
+[b]III   MANUS ALTERA[/b]
+An outside hand must set them in motion freely. A hand drawn on a screen has the same address as its maker. Its signature fails.
 
-4. You can delete your save at any time by uninstalling the game.
+[b]Margin note[/b]
+I spent a very long time teaching a machine what a hand was. Then I saw somebody playing a game on the bus. They were already doing the right thing.
 
-5. Please take breaks.
+Your copy has counted {matches} matches."""
 
-6. Please don't take breaks.
-
-7. Each match you make is a small yes. You have made {matches} of them.
-
-8. A seal broken by your hand is broken by your choice. You will not be asked to remember this.
-
-9. You agree that the door is yours to open. You agree that you opened it.
-
-10. [b]Plain language summary:[/b] every seal you break lets a little more of something through the board. It is grateful. It notices who is holding the phone. When the last seal breaks, it will come up to say thank you in person.
-
-11. Accepting is optional. Everything is optional. You keep saying yes anyway."""
 
 var updated := false
 var _next := "splash"
@@ -87,7 +80,7 @@ func _ready() -> void:
 	text.text = body.replace("{matches}", UI.number(int(Save.data.match_total)))
 	if updated:
 		text.append_text("\n\n")
-		for ch in "you opened it.":
+		for ch in "the other hand.":
 			if ch == " ":
 				text.add_text("   ")
 			else:
@@ -102,7 +95,7 @@ func _ready() -> void:
 		var no := UI.button("Not now", "secondary", 280)
 		no.pressed.connect(_decline)
 		row.add_child(no)
-	_accept = UI.button("Accept", "primary", 300)
+	_accept = UI.button("Keep translation" if updated else "Accept", "primary", 300)
 	_accept.pressed.connect(_accept_terms)
 	row.add_child(_accept)
 	if updated:

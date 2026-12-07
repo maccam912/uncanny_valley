@@ -55,12 +55,12 @@ func _tap(i: int) -> void:
 	Sfx.play("star", 0.9 + 0.08 * i, -4.0)
 	_canvas.queue_redraw()
 	if _lit == 5 and _haunted:
-		Sfx.play("seal_crack", 0.7, -6.0)
+		Sfx.play("lowres", 0.7, -6.0)
 	Save.data.rated = true
 	Save.data.rate_stars = _lit
 	Save.say_yes("rate_us")
 	await get_tree().create_timer(0.9 if _lit < 5 else 1.6).timeout
-	App.app.toast("Thank you!" if not _haunted else "Thank you.", UI.GOLD if not _haunted else UI.CREAM, 1.2)
+	App.app.toast("Thank you!" if not _haunted else "Those lines? I fed the stars to the wrong drawing routine.", UI.GOLD if not _haunted else UI.CREAM, 3.1)
 	finish("rated")
 
 

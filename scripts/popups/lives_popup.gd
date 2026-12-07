@@ -28,7 +28,7 @@ func build() -> void:
 		add_button("Nibs will give you one", "secondary", "gift", 460)
 	add_button("Close", "secondary", null, 300)
 	if invite:
-		var note := text("Nibs: \"I need more doors.\"", 22)
+		var note := text("Nibs: \"It has a box for a second player. I tried putting my own name in.\"", 22)
 		box.move_child(note, ask.get_index())
 
 
@@ -74,7 +74,7 @@ func _share() -> void:
 	var world := Save.current_world()
 	var text: String
 	if world >= 4 and Save.data.get("ending", "") != "out":
-		text = "You're invited. Uncanny Valley has a room for you. Bring the door. Nibs is so glad you're coming."
+		text = "Uncanny Valley needs an outside player. The person who made it keeps failing the hand check. Can you cover my turn?"
 		Save.say_yes("share")
 	else:
 		text = "I'm playing Uncanny Valley, the cutest match-3 in the valley! Send me a life? <3"

@@ -1,6 +1,6 @@
 class_name CharmBook
 extends Modal
-## The Charm Book: thirteen slots that fill left to right. UNDER THE BOARD.
+## The Charm Book: nine recovered characters from the witness clause.
 
 func build() -> void:
 	width = 680
@@ -12,8 +12,7 @@ func build() -> void:
 	var open := UI.texture_rect("ui/charms/book_open", Vector2(640, 400))
 	page.add_child(open)
 	var word := Levels.CHARM_WORD
-	# Two pages: UNDER | THEBOARD
-	var slots := []
+	# Two pages: OTHER | HAND
 	for i in word.length():
 		var left := i < 5
 		var col := i if left else i - 5
@@ -34,9 +33,9 @@ func build() -> void:
 		if i < have.length():
 			var lt := UI.texture_rect("board/charms/letter_" + word[i].to_lower(), Vector2(46, 46))
 			slot.add_child(lt)
-		slots.append(slot)
 	if have.length() >= word.length():
-		text("UNDER THE BOARD", 34)
+		text("OTHER HAND", 36)
+		text("“That was the part I couldn’t translate. It means yours.”", 25)
 		Sfx.play("creak", 1.0, -4.0)
 	else:
 		text("%d of %d charms found. Keep matching!" % [have.length(), word.length()], 24)

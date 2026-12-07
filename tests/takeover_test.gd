@@ -10,8 +10,8 @@ func run() -> void:
 	save = root.get_node("Save")
 	app = load("res://main.tscn").instantiate()
 	root.add_child(app)
-	await _open(41)
-	save.data.challenge_failures = {"level": 41, "count": 2}
+	await _open(21)
+	save.data.challenge_failures = {"level": 21, "count": 2}
 	level.idle = 7.0
 	await _until(func(): return not level._takeover_move.is_empty())
 	check(level._playing and not level._takeover_played, "a struggling World 5 player gets a preview while the board is still theirs")
@@ -49,31 +49,28 @@ func run() -> void:
 	level.idle = 100.0
 	await _frames(220)
 	check(level._takeover_move.is_empty() and level._refusals == 1 and level.session.moves_made == 0, "World 5 yields after one free move")
-	await _open(42)
+	await _open(22)
 	level.def.goals = [{"type": "score", "target": 1}]
 	var rating: int = save.data.challenge_rating
 	level.idle = 33.0
 	await _until(func(): return level.session.goals_met() and level._playing)
-	check(not save.is_cleared(42) and "Your swap opens it." in level.score_label.text, "a finished objective waits for the player at the seal")
-	var move: Dictionary = level.session.board.find_moves()[0]
-	await level._on_swap(move.a, move.b)
-	check(save.is_cleared(42) and save.data.challenge_rating == rating, "the player's final move opens the seal without training difficulty on Nibs's help")
-	await _open(59)
+	check(not save.is_cleared(22) and "Make a match of three." in level.score_label.text, "a finished objective waits for the player at the seal")
+	var hint: Array = level.board_view._hint_nodes
+	check(hint.size() >= 2 and hint[0] is Vector2i and hint[1] is Vector2i
+			and "Signature missing" in level.nibs.bubble_label.text, "the guide locates a real match even after goals are complete")
+	await level._on_swap(hint[0], hint[1])
+	check(save.is_cleared(22) and save.data.challenge_rating == rating, "the player's final move opens the seal without training difficulty on Nibs's help")
+	await _open(29)
 	level.idle = 25.0
 	await _until(func(): return level._refusals == 3 and level._playing)
 	check(level._refusals == 3 and level._takeover_played and level.session.moves_left == level.def.moves, "World 6 takes a bounded three-swap turn with no charge to the player")
 	level.idle = 100.0
 	await _frames(200)
 	check(level._takeover_move.is_empty() and level._refusals == 3, "World 6 cannot play a fourth swap")
-	await _open(31)
+	await _open(16)
 	level.idle = 100.0
 	await _frames(200)
 	check(level._refusals == 0 and level._takeover_move.is_empty(), "World 4 leaves the player's board alone")
-	save.data.ending = "sealed"
-	await _open(1)
-	level.idle = 100.0
-	await _frames(200)
-	check(level.round_number > 0 and level._refusals == 0, "postgame stays under player control")
 	app.queue_free()
 	await _frames(2)
 	root.get_node("Sfx").shutdown()

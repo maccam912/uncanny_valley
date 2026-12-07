@@ -5,16 +5,16 @@ extends RefCounted
 const GRAVITY_IDS := ["rocking_cradle", "under_the_glass", "wall_floor", "ceiling_view", "inverted_reader"]
 const CLOCK_IDS := ["lost_yesterday", "wish_minute", "calendar_teeth"]
 const LINES := {
-	"rocking_cradle": "Don't rock it. Something just rolled under my side.",
-	"under_the_glass": "It got dark when you turned me over. I kept smiling.",
-	"wall_floor": "My feet are on the wall now.",
-	"ceiling_view": "Oh, you're picking me up. I liked the ceiling.",
-	"inverted_reader": "You can play with me upside down. The teeth stay in.",
-	"lost_yesterday": "It's tomorrow on your side. Did you keep yesterday's key?",
-	"wish_minute": "Eleven eleven. If you're making a wish, leave my name out.",
-	"calendar_teeth": "Friday the thirteenth! They let me pick today's date.",
-	"held_breath": "There you are. I made that whole breath last until you touched me.",
-	"countdown": "Four. Three. Two. One. What comes through on zero?",
+	"rocking_cradle": "The little number goes left when you rock right. I named them the wrong way round.",
+	"under_the_glass": "Face down, face up. The same shapes, even while nobody reads them.",
+	"wall_floor": "The numbers say your floor is sideways. I'll take your word for it.",
+	"ceiling_view": "For eight seconds I was looking straight up. You've picked me up again.",
+	"inverted_reader": "You can read me upside down. It took me another alphabet to do that.",
+	"lost_yesterday": "On your side it just became tomorrow. Which part of the board changed?",
+	"wish_minute": "Eleven eleven. Four identical marks. Here that would earn you a Lantern.",
+	"calendar_teeth": "Friday the thirteenth. A very good day to be a counting mistake.",
+	"held_breath": "You came back to the same frame. I kept it warm in memory.",
+	"countdown": "Four, three, two, one. I missed my cue. May we do zero again?",
 }
 
 enum Pose { BETWEEN, UPRIGHT, SIDEWAYS, INVERTED, FACE_UP, FACE_DOWN }

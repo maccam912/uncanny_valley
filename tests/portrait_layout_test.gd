@@ -7,7 +7,7 @@ func run() -> void:
 	root.add_child(viewport)
 	var app = load("res://main.tscn").instantiate()
 	viewport.add_child(app)
-	app.go("level", {"n": 38}, false)
+	app.go("level", {"n": Levels.NINTH_COLUMN}, false)
 	var level = app.screen
 	var view = level.board_view
 	check(view.rows > 8 and view.cols == 9, "test board includes tall rows and the outside column")
@@ -32,6 +32,10 @@ func run() -> void:
 		check(drawn.end.y < level.nibs.get_global_rect().position.y, "Nibs has room below the board")
 		check(drawn.size.y > previous_height, "the board uses the available portrait height")
 		previous_height = drawn.size.y
+		level.nibs.say("These pixels are where the register used to be. It needed more room to read the hand on the other side.", 5.0, false)
+		for frame in 125:
+			await process_frame
+		check(bounds.encloses(level.nibs.bubble.get_global_rect()), "the entire incident caption stays inside the safe area at height %d" % height)
 		var bottom := Vector2i(8, view.rows - 1)
 		touches.clear()
 		for pressed in [true, false]:

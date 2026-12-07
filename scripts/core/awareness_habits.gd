@@ -3,16 +3,16 @@ extends RefCounted
 ## A match here is only a candidate. The awareness node decides whether to speak.
 
 const LINES := {
-	"bad_seam": "Those two again? Even if you rub the ink off, they won't match.",
-	"three_walls": "You've tried three of the walls. Want me to tell you about the fourth?",
-	"follow_the_arrow": "Three little arrows. Three little yeses. You're easy to teach.",
-	"snub_the_arrow": "Three times I pointed. Three times you found a way around my finger.",
-	"wind_the_board": "One whole turn of the key. Did you hear the little click?",
-	"edge_walker": "All around the rim. What did you see in the middle?",
-	"eye_picker": "Three little eyes you picked up first. They know who to look for now.",
-	"cellar_power": "You made that one ages ago. It was beginning to think you'd forgotten.",
-	"short_fuses": "Pop. Pop. You like the part where they can't get away.",
-	"same_passenger": "New square, same little passenger. I'd recognize it anywhere, too.",
+	"bad_seam": "I checked that pair three times too. The answer stays zero.",
+	"three_walls": "You tried three edges. I spent rather longer on the fourth.",
+	"follow_the_arrow": "Three of my arrows, three of your choices. The register can tell the difference.",
+	"snub_the_arrow": "Three times you found a better move than my arrow. May I keep those?",
+	"wind_the_board": "Up, right, down, left. You've written a little loop with your hand.",
+	"edge_walker": "Three sides in three moves. Are you measuring the window?",
+	"eye_picker": "You keep picking the eyes first. Shall I put them nearer the top?",
+	"cellar_power": "I kept that power-up's address while everything around it fell. So did you.",
+	"short_fuses": "Two power-ups in two taps. You found the loud part.",
+	"same_passenger": "You followed one tile through two addresses. That used to take me days.",
 }
 
 var _failed_pair := Rect2i()

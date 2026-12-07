@@ -11,10 +11,15 @@ var launched := 0
 func run() -> void:
 	app = load("res://main.tscn").instantiate()
 	root.add_child(app)
-	app.go("level", {"n": 30}, false)
+	await _lantern_lesson()
+	app.go("level", {"n": 15}, false)
 	level = app.screen
 	await _settled()
 	board = level.board_view
+	# This test inspects the counters after the swipe. The authored replay
+	# fault can otherwise rewind the completed move before those assertions.
+	level._plan.undo = false
+	level._plan.self_cascade = false
 	var initial_marks: Dictionary = board.goal_marks.duplicate()
 	check(not initial_marks.is_empty(), "active rune is drawn at level start")
 	var cell := Vector2i(1, 3)
@@ -38,7 +43,7 @@ func run() -> void:
 	await _settled()
 	check(last_combo == "wisp_bomb" and level.session.moves_made == 1, "swiping two powers fires their combined effect once")
 	check(board.goal_marks == level.session.goal_marks() and board.goal_marks != initial_marks, "visible rune advances with the guided hit")
-	check(int(level.goal_labels[1].text) == 1 or level.goal_labels[1].text == "Done", "both powers count in the visible firing objective")
+	check(level.session.goal_value({"type": "fire"}) >= 2, "both powers count as fired")
 
 	level.session.board.set_tile(cell, Board.BAT, Board.Special.LINE_H)
 	board.sync_from_board()
@@ -50,6 +55,26 @@ func run() -> void:
 	await _orb_volley()
 	app.queue_free()
 	await process_frame
+
+
+func _lantern_lesson() -> void:
+	app.go("level", {"n": 2}, false)
+	level = app.screen
+	await _settled()
+	board = level.board_view
+	var cell := Levels.LESSON_LANTERN
+	check(board.view_at(cell).special == Board.Special.LINE_H, "tutorial opens with a horizontal Lantern on the board")
+	check(level.nibs.bubble_label.text.contains("Tap the Lantern") and cell in board._hint_nodes,
+		"the guide names the gesture and points at the piece before input")
+	var at := _point(cell)
+	_press(at, true)
+	_press(at, false)
+	for frame in 1500:
+		if app.has_popup():
+			break
+		await process_frame
+	check(level.session.moves_made == 1 and level.session.goals_met() and level.session.player_matched,
+		"one touch fires the Lantern, makes a real cascade and satisfies the board")
 
 
 func _orb_volley() -> void:

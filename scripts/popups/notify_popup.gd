@@ -7,7 +7,7 @@ func build() -> void:
 	dismissable = false
 	title("A note from Nibs", 42)
 	image("ui/app_icon/turned_slightly", Vector2(110, 110))
-	text(Director.fill("Can I reach you, {name}? Even when you're away?"), 30)
+	text(Director.fill("May I leave a message in the buffer, {name}?"), 30)
 	text("Nibs can leave notes here for your next visit.", 22)
 	add_button("Allow", "primary", "yes", 320)
 	add_button("Not now", "secondary", "no", 320)

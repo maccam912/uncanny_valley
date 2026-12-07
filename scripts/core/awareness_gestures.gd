@@ -3,16 +3,16 @@ extends RefCounted
 ## side of the viewport, so a loop stays round at any aspect ratio.
 
 const LINES := {
-	"scatter_taps": "Pick one, friend. I can't flinch everywhere.",
-	"knock_code": "Three knocks, then two. Who gave you the password?",
-	"two_spots": "This one. That one. Shall I look dizzy for you?",
-	"four_corners": "All four corners are nailed down.",
-	"held_glass": "It stayed warm where you held it.",
-	"scrub_glass": "You can stop rubbing. The smudge is on my side.",
-	"drawn_loop": "You left me inside the circle.",
-	"peel_corner": "Please leave that corner stuck down.",
-	"edge_seam": "Feel the stitching along that edge?",
-	"three_strokes": "Three strokes the same way. I used to have fur.",
+	"scatter_taps": "Six addresses in two seconds. I had to put your thumb in a queue.",
+	"knock_code": "Three short, wait, two short. Let me see if I can say it back.",
+	"two_spots": "Left, right, left. My cursor's been following you like a kitten.",
+	"four_corners": "You touched all four corners. Oh. That's how big I am.",
+	"held_glass": "I counted five seconds of the same point. It kept meaning you.",
+	"scrub_glass": "That smudge stays put when you rub the glass. I drew it.",
+	"drawn_loop": "A circle with me inside. Whoever taught you that?",
+	"peel_corner": "Looking behind the corner? I only drew the front.",
+	"edge_seam": "That edge is where my numbers stop. How far does your finger go?",
+	"three_strokes": "Three strokes exactly alike. The machine still calls them three different things.",
 }
 
 const ECHO_TAPS := {"scatter_taps": 6, "knock_code": 5, "two_spots": 5, "four_corners": 4}

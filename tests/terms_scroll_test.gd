@@ -2,15 +2,15 @@ extends "res://tests/test_base.gd"
 
 
 func run() -> void:
-	root.size = Vector2i(360, 800)
+	root.size = Vector2i(360, 560)
 	# The headless display advertises touch support when touch emulation is on.
 	Input.emulate_touch_from_mouse = true
 	var app = load("res://main.tscn").instantiate()
 	root.add_child(app)
 	var save = root.get_node("Save")
-	for decision in ["Accept", "Not now"]:
+	for decision in ["Keep translation", "Not now"]:
 		# Prior builds marked the prompt as seen before the player could answer.
-		save._restore({"unlocked": 32, "cleared": range(1, 32), "terms_accepted": true,
+		save._restore({"unlocked": 17, "cleared": range(1, 17), "terms_accepted": true,
 				"beats_seen": ["terms_update", "door_appears"], "notify_asked": true})
 		app.go("map", {}, false)
 		await create_timer(1.5).timeout
@@ -21,7 +21,7 @@ func run() -> void:
 		var scroll: ScrollContainer = terms._scroll
 		var text: RichTextLabel = scroll.find_children("*", "RichTextLabel", true, false)[0]
 		var bar := scroll.get_v_scroll_bar()
-		if decision == "Accept":
+		if decision == "Keep translation":
 			check(bar.max_value > bar.page and bar.value == 0, "updated terms open at the top with text below the fold")
 			var rect := scroll.get_global_rect()
 			var start := rect.position + rect.size * Vector2(0.5, 0.75)
@@ -38,7 +38,7 @@ func run() -> void:
 				_touch(at, false)
 		await create_timer(1.8).timeout
 		check(app.screen_name == "map", decision + " returns to the map and dismisses the prompt")
-		check(save.data.terms_updated_accepted == (decision == "Accept"), "only Accept records updated terms consent")
+		check(save.data.terms_updated_accepted == (decision == "Keep translation"), "only Accept records updated terms consent")
 		check(save.data.declined.has("terms_update") == (decision == "Not now"), "only Not now records the refusal")
 	app.queue_free()
 	await process_frame

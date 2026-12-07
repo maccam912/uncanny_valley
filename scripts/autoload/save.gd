@@ -2,7 +2,7 @@ extends Node
 ## Everything the game remembers. The consent score lives here and is never shown.
 
 const PATH := "user://uncanny.save"
-const VERSION := 1
+const VERSION := 2
 
 var data := {}
 var test_mode := false
@@ -27,7 +27,6 @@ func defaults() -> Dictionary:
 		"stars": {},
 		"best": {},
 		"cleared": [],
-		"precracked_level": 0,  # the bank may open the current board’s seal once
 		"consent": 0,
 		"consent_log": [],
 		"declined": [],
@@ -58,16 +57,12 @@ func defaults() -> Dictionary:
 		"ending": "",
 		"endings_seen": [],
 		"out_epilogue_pending": false,
-		"postgame_round": 1,
-		"postgame_stars": {},
-		"postgame_best_score": 0,
 		"rated": false,
 		"rate_stars": 0,
 		"notify_asked": false,
 		"notify_allowed": false,
 		"note_session": 0,
 		"last_note_day": "",
-		"out_note_due": 0,
 		"terms_updated_accepted": false,
 		"pact_tiers": 0,
 		"ads_watched": 0,
@@ -109,28 +104,70 @@ func _restore(parsed: Dictionary) -> void:
 		else:
 			data[k] = parsed[k]
 	# JSON brings numbers back as floats.
-	for k in ["unlocked", "coins", "lives", "piggy", "consent", "match_total", "login_day", "offering_day", "precracked_level", "pact_tiers", "event_hours_off"]:
+	for k in ["unlocked", "coins", "lives", "piggy", "consent", "match_total", "login_day", "offering_day", "pact_tiers", "event_hours_off"]:
 		data[k] = int(data[k])
 
 	data.challenge_rating = clampi(int(data.challenge_rating), -4, 6)
 	if typeof(data.challenge_failures) != TYPE_DICTIONARY:
 		data.challenge_failures = {}
 
-	# Old banks subtracted a lifetime total. Attribute at most one outstanding
-	# crack to the current board; keep all earned coins and invitations.
-	if data.erase("extra_seals_broken") and int(parsed.extra_seals_broken) > 0:
-		precrack_next()
-	# Older saves kept a date, or a date and a shared three-board bucket.
-	# They cannot identify which board in that bucket was the claim. Keep
-	# eligible rewards available and anchor spent rewards at this save.
-	var cleared := cleared_count()
-	var old_bucket := cleared / 3 if cleared < 20 else 7 + (cleared - 20) / 3
+	# Every shipped save carries its version. Unversioned saves with progress
+	# beyond the new campaign also have the old ten-board chapters.
+	var old_layout: bool = int(parsed.get("version", VERSION)) < 2 or data.unlocked > Levels.COUNT or parsed.has("extra_seals_broken")
+	var old_count := cleared_count()
+	if old_layout:
+		old_count = 0
+		for n in range(1, 61):
+			old_count += int(is_cleared(n))
+		_migrate_sixty_boards()
+	for key in ["extra_seals_broken", "precracked_level", "finale_board", "finale_seals",
+			"postgame_round", "postgame_best_score", "postgame_stars", "out_note_due"]:
+		data.erase(key)
+	data.version = VERSION
+
+	# The original calendar used a date or a shared three-board bucket. A
+	# version-one numbered stamp can also refer to one of the old sixty boards.
+	var old_bucket := old_count / 3 if old_count < 20 else 7 + (old_count - 20) / 3
 	var current_old_stamp := "%s@%d" % [today(), old_bucket]
 	for key in ["login_last", "wheel_last"]:
-		if data[key] == today() or data[key] == current_old_stamp:
+		var stamp := String(data[key])
+		if stamp == today() or stamp == current_old_stamp:
 			data[key] = ritual_stamp()
-		elif not String(data[key]).contains("#"):
+		elif old_layout and stamp.begins_with(today() + "#"):
+			var earned := clampi(old_count - int(stamp.get_slice("#", 1)), 0, 3)
+			data[key] = "%s#%d" % [today(), cleared_count() - earned]
+		elif not stamp.contains("#"):
 			data[key] = ""
+
+
+func _migrate_sixty_boards() -> void:
+	var cleared := []
+	var stars := {}
+	var best := {}
+	for leaf in range(1, Levels.COUNT + 1):
+		var old := leaf * 2
+		if is_cleared(old - 1) and is_cleared(old):
+			cleared.append(leaf)
+		for key in [str(old - 1), str(old)]:
+			if data.stars.has(key):
+				stars[str(leaf)] = maxi(int(stars.get(str(leaf), 0)), int(data.stars[key]))
+			if data.best.has(key):
+				best[str(leaf)] = maxi(int(best.get(str(leaf), 0)), int(data.best[key]))
+	data.cleared = cleared
+	data.stars = stars
+	data.best = best
+	data.unlocked = clampi((int(data.unlocked) + 1) / 2, 1, Levels.COUNT)
+	if not data.challenge_failures.is_empty():
+		data.challenge_failures.level = (int(data.challenge_failures.get("level", 0)) + 1) / 2
+	# The old charm spelled a different phrase. Reconstruct the new leaves
+	# already earned so that the next charm always continues the new word.
+	var letters := 0
+	for n in Levels.CHARM_LEVELS:
+		if is_cleared(n):
+			letters += 1
+	data.letters = Levels.CHARM_WORD.left(letters)
+	data.seen_tips = {}
+	data.recent_tips = []
 
 
 func flush_matches() -> void:
@@ -193,7 +230,7 @@ func cleared_count() -> int:
 func seals_left() -> int:
 	if data.ending in ["sealed", "never"]:
 		return Levels.COUNT
-	return Levels.COUNT - cleared_count() - int(int(data.precracked_level) > 0)
+	return Levels.COUNT - cleared_count()
 
 
 func release_pending() -> bool:
@@ -207,23 +244,13 @@ func release_demon() -> void:
 	data.out_epilogue_pending = true
 	if not data.endings_seen.has("out"):
 		data.endings_seen.append("out")
-	if data.notify_allowed:
-		data.out_note_due = int(Time.get_unix_time_from_system()) + 14 * 86400
 	save_game()
 
 
-func can_precrack() -> bool:
-	var n := int(data.unlocked)
-	# World finales keep their scripted break. Replaying for coins cannot
-	# stockpile cracks against levels the player has never reached.
-	return data.ending == "" and n >= 21 and n < Levels.COUNT and Levels.local_of(n) != 10 and not is_cleared(n) and int(data.precracked_level) == 0
-
-
-func precrack_next() -> bool:
-	if not can_precrack():
-		return false
-	data.precracked_level = int(data.unlocked)
-	return true
+func finish_epilogue() -> void:
+	if data.ending == "out" and data.out_epilogue_pending:
+		data.out_epilogue_pending = false
+		save_game()
 
 
 func stars_for(n: int) -> int:
@@ -231,7 +258,7 @@ func stars_for(n: int) -> int:
 
 
 func _at_frontier(n: int) -> bool:
-	return n >= 1 and n <= 50 and n != 34 and data.ending == "" and n == int(data.unlocked) and not is_cleared(n)
+	return n >= 1 and n <= Levels.COUNT - Levels.PER_WORLD and n != Levels.OVERDRAFT and data.ending == "" and n == int(data.unlocked) and not is_cleared(n)
 
 
 func frontier_losses(n: int) -> int:
@@ -263,15 +290,9 @@ func campaign_level(n: int) -> Dictionary:
 	return def
 
 
-func record_postgame_win(round_number: int, stars: int, score: int) -> void:
-	var best_stars := int(data.postgame_stars.get(str(round_number), 0))
-	data.postgame_stars[str(round_number)] = maxi(best_stars, stars)
-	data.postgame_round = maxi(int(data.postgame_round), round_number + 1)
-	data.postgame_best_score = maxi(int(data.postgame_best_score), score)
-	save_game()
-
-
 func record_win(n: int, stars: int, score: int, remaining := -1, budget := 0) -> void:
+	if n < 1 or n > Levels.COUNT or data.ending != "" or release_pending():
+		return
 	if _at_frontier(n):
 		# Only a first clear without extra moves, a booster or retry help can
 		# increase pressure. Measure spare moves before the victory bonus.
@@ -286,11 +307,9 @@ func record_win(n: int, stars: int, score: int, remaining := -1, budget := 0) ->
 				change = -1
 			data.challenge_rating = clampi(int(data.challenge_rating) + change, -4, 6)
 		data.challenge_failures = {}
-	if int(data.precracked_level) == n:
-		data.precracked_level = 0
 	if not is_cleared(n):
 		data.cleared.append(n)
-		if n == 20:
+		if n == 2 * Levels.PER_WORLD:
 			# The seven-day login calendar changes into its first offering.
 			data.login_last = ""
 	data.stars[str(n)] = maxi(stars_for(n), stars)

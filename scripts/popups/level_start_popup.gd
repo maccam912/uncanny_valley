@@ -3,18 +3,17 @@ extends Modal
 ## "Level 12" card with goals, best stars and a big Play button.
 
 var n := 1
-var ending := ""
 var booster := ""
 
 
 func build() -> void:
 	width = 600
-	var def := Save.campaign_level(n) if ending == "" else Levels.postgame_level(n, ending)
-	title("Level " + Levels.label(n) if ending == "" else Levels.postgame_title(ending, n), 54)
+	var def := Save.campaign_level(n)
+	title("Level " + Levels.label(n), 54)
 	var sub := UI.label(Levels.WORLD_NAMES[def.world - 1], 24, UI.LILAC, UI.PLUM, 6)
 	box.add_child(sub)
 	var stars := row()
-	var count := Save.stars_for(n) if ending == "" else int(Save.data.postgame_stars.get(str(n), 0))
+	var count := Save.stars_for(n)
 	for i in 3:
 		var s := UI.texture_rect("ui/results/star", Vector2(70, 70))
 		s.modulate = Color.WHITE if i < count else Color(0.4, 0.35, 0.45, 0.45)
@@ -27,16 +26,27 @@ func build() -> void:
 		if hint != "":
 			text(hint, 23)
 	text("%d moves" % def.moves, 26)
-	if ending == "" and Save.data.get("best", {}).has(str(n)):
-		text("Best: " + UI.number(int(Save.data.best[str(n)])), 22)
-	if ending == "":
-		if int(Save.data.precracked_level) == n:
-			text("I opened this one for you.", 24)
-		_boosters()
+	if Save.data.best.has(str(n)):
+		text("Best  " + UI.number(int(Save.data.best[str(n)])), 22)
+	_boosters()
 	add_button("Play!", "primary", "play", 360)
 
 
 func _boosters() -> void:
+	var supplies := {
+		"Lantern": ["lantern_idle", "Tap the striped Lantern to clear its column."],
+		"Cauldron": ["cauldron", "Tap the Cauldron to blast a three-by-three area."],
+		"Crystal Ball": ["crystal_ball_idle", "Swipe the Crystal Ball onto a tile to clear its colour."],
+	}
+	var idle := StyleBoxFlat.new()
+	idle.bg_color = Color("f3e7dc")
+	idle.set_corner_radius_all(14)
+	idle.set_content_margin_all(6)
+	var selected := idle.duplicate()
+	selected.bg_color = UI.MINT
+	selected.border_color = UI.PLUM
+	selected.set_border_width_all(3)
+	var help: Label
 	var choices := ButtonGroup.new()
 	choices.allow_unpress = true
 	for item: String in Board.BOOSTERS:
@@ -44,15 +54,29 @@ func _boosters() -> void:
 		if count <= 0:
 			continue
 		if choices.get_buttons().is_empty():
-			text("Bring a booster?", 24)
-		var choice := CheckBox.new()
+			help = text("Choose one to start with a power-up on the board.", 23)
+		var choice := Button.new()
+		choice.toggle_mode = true
+		choice.icon = Art.tex("board/specials/" + String(supplies[item][0]))
+		choice.expand_icon = true
+		choice.add_theme_constant_override("icon_max_width", 56)
+		for state in ["normal", "hover"]:
+			choice.add_theme_stylebox_override(state, idle)
+		for state in ["pressed", "hover_pressed"]:
+			choice.add_theme_stylebox_override(state, selected)
 		choice.text = "%s  ×%d" % [item, count]
 		choice.custom_minimum_size = Vector2(300, 64)
 		choice.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		choice.button_group = choices
+		choice.add_theme_font_size_override("font_size", 26)
+		for state in ["font_color", "font_pressed_color", "font_hover_color", "font_hover_pressed_color", "font_focus_color"]:
+			choice.add_theme_color_override(state, UI.INK)
+		choice.add_theme_constant_override("outline_size", 0)
 		choice.toggled.connect(func(on: bool):
 			if on:
 				booster = item
+				help.text = supplies[item][1]
 			elif booster == item:
-				booster = "")
+				booster = ""
+				help.text = "Choose one to start with a power-up on the board.")
 		box.add_child(choice)

@@ -4,19 +4,19 @@ extends Modal
 ## The last tier's reward is "Out."
 
 const TIERS := [
-	["Clause 1. The Holder agrees to keep playing.", "50 coins"],
-	["Clause 2. The Holder's matches are given freely.", "A Lantern"],
-	["Clause 3. The Holder's name may be spoken aloud.", "An extra life"],
-	["Clause 4. The Holder's hours are not returned.", "A bottled hour"],
-	["Clause 5. The Holder will hold the phone face up.", "A song"],
-	["Clause 6. Upon the final seal, the Bearer is released.", "Out."],
+	["I. The prisoner may supply the marks.", "50 coins"],
+	["II. The marks may wear any likeness.", "A Lantern"],
+	["III. Three alike must vanish together.", "An extra life"],
+	["IV. A hand outside must choose the move.", "A bottled hour"],
+	["V. Count each finished leaf once.", "A song"],
+	["VI. At thirty, return the prisoner.", "Execution ends"],
 ]
 
 
 func build() -> void:
 	width = 660
 	title("Pact Pass", 48, UI.GOLD)
-	text("Season rewards. All tiers free!", 24)
+	text("“I put the binding here. A season pass already had room for six clauses.”", 24)
 	var have := int(Save.data.pact_tiers)
 	var list := VBoxContainer.new()
 	list.add_theme_constant_override("separation", 10)
@@ -44,7 +44,7 @@ func build() -> void:
 			claim.pressed.connect(_claim.bind(i))
 			r.add_child(claim)
 		elif i == TIERS.size() - 1:
-			var lock := UI.label("At the door", 18, UI.BLOOD, UI.PLUM, 0)
+			var lock := UI.label("At leaf 30", 18, UI.BLOOD, UI.PLUM, 0)
 			lock.custom_minimum_size.x = 150
 			r.add_child(lock)
 		list.add_child(r)

@@ -4,6 +4,7 @@ extends "res://tests/test_base.gd"
 
 func run() -> void:
 	_wisp_follows_runes_between_waves()
+	_outside_match_signs_the_leaf()
 	var p := Vector2i(2, 3)
 	var q := Vector2i(3, 3)
 	var def := Levels.get_level(1)
@@ -83,3 +84,35 @@ func _wisp_follows_runes_between_waves() -> void:
 	var ghost := board.force_cascade()
 	session.apply_bonus_steps(ghost)
 	check(ghost.steps[1].activations[0].targets == [next] and session.goals_met(), "the ghost uses the restored rune path across its own cascade")
+
+func _outside_match_signs_the_leaf() -> void:
+	var def := Levels.get_level(1)
+	def.goals = [{"type": "fire", "count": 1}]
+	var s := LevelSession.new(def)
+	var board := s.board
+	for p in board.cells():
+		board.set_tile(p, (p.x + 2 * p.y) % Board.KINDS)
+	var lamp := Vector2i(0, 0)
+	board.set_tile(lamp, Board.CANDLE, Board.Special.LINE_H)
+	board.rng.seed = 2
+	var blast := s.try_swap(lamp, lamp, true)
+	check(blast.ok and s.goals_met() and not s.player_matched and s.state == "playing",
+			"a straight blast can meet the goals without matching three, so the leaf waits for a signature")
+	s.undo_last()
+	s.moves_left = 1
+	s.try_swap(lamp, lamp, true)
+	check(s.goals_met() and not s.player_matched and s.state == "failed" and s.moves_left == 0,
+			"a finite board cannot overdraw its last move to get a missing signature")
+	s.undo_last()
+	s.moves_left = 10
+	s.try_swap(lamp, lamp)
+	var pair := Vector2i(3, 4)
+	var third := pair + Vector2i.DOWN
+	board.set_tile(pair, Board.MOON)
+	board.set_tile(pair + Vector2i.LEFT, Board.CANDLE)
+	board.set_tile(pair + Vector2i.LEFT * 2, Board.CANDLE)
+	board.set_tile(third, Board.CANDLE)
+	s.try_swap(third, pair, true)
+	check(s.player_matched and s.state == "won", "a player's actual match qualifies the leaf")
+	s.undo_last()
+	check(not s.player_matched and s.state == "playing", "reversing the only player match reverses its signature")
