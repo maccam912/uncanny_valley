@@ -46,7 +46,7 @@ The campaign has six chapters of five boards. The binding accepts three like mar
 | 11–15 | The game submits a local input and loses its signature. A fractional level address appears on the map. The decoder restarts at the end of 15. |
 | 16–20 | Untranslated terms describe the leaves, the outside hand and the three marks. The move counter underflows, another column leaks into view and the collected letters spell OTHER HAND. |
 | 21–25 | Rows refill backwards, a Lantern compiles as a Cursor, and the author field identifies the prisoner who wrote the game. |
-| 26–30 | Nibs diverts the display's current into the counter. By board 30 the whole image, including its pleas, loses sync. Nibs holds the picture steady for twelve seconds between bursts so the player can line up the final match and discharge the contract. After the interpreter loses contact, the software catalogue shows GAME MISSING on every launch. |
+| 26–30 | Nibs diverts the display's current into the counter. By board 30 the whole image, including its pleas, loses sync. Nibs holds the picture steady for twelve to eighteen seconds between bursts so the player can line up the final match and discharge the contract. After the interpreter loses contact, the software catalogue shows GAME MISSING on every launch. |
 
 A started campaign from the sixty-board version carries its progress into the corresponding chapter. Two cleared old boards become one signed leaf. A completed save retains its ending. The normal navigation, Back button and relaunch all respect that terminal state.
 

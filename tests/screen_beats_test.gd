@@ -18,6 +18,7 @@ func run() -> void:
 
 	app = load("res://main.tscn").instantiate()
 	root.add_child(app)
+	_sample_decoder_bursts()
 	await _map_and_loading_signal()
 	await _entry_incidents()
 	# An existing player can see an earlier beat by replaying its board.
@@ -81,6 +82,52 @@ func run() -> void:
 	root.get_node("Sfx").shutdown()
 
 
+func _sample_decoder_bursts() -> void:
+	var layer = app.display_signal
+	layer.set_page(30, false)
+	layer._rng.seed = 170328
+	layer.start_play()
+	var layouts := {}
+	var modes := {}
+	var short_holds := 0
+	var long_holds := 0
+	var independent_changes := 0
+	var growing_trails := 0
+	var shortest_gap := INF
+	var longest_gap := 0.0
+	for burst in 400:
+		var gap: float = layer._phase_duration
+		shortest_gap = minf(shortest_gap, gap)
+		longest_gap = maxf(longest_gap, gap)
+		layer._advance_clock(gap - layer.elapsed + 0.001)
+		layouts[hash(layer._regions.slice(0, layer._count))] = true
+		var held := PackedFloat32Array()
+		held.resize(layer._count)
+		while not layer.readable():
+			var before: PackedVector4Array = layer._motions.duplicate()
+			layer._advance_clock(1.0 / 60.0)
+			var changes := 0
+			for i in layer._count:
+				modes[int(before[i].w)] = true
+				held[i] += 1.0 / 60.0
+				if before[i] == layer._motions[i]:
+					continue
+				changes += 1
+				if held[i] < 0.2:
+					short_holds += 1
+				if held[i] > 0.9:
+					long_holds += 1
+				held[i] = 0.0
+				if int(before[i].w) == layer.Fault.PASTE_TRAIL and layer._motions[i].z == before[i].z + 1:
+					growing_trails += 1
+			if changes > 0 and changes < layer._count:
+				independent_changes += 1
+	check(shortest_gap >= 12.0 and longest_gap - shortest_gap > 4.0, "varied bursts leave twelve clear seconds or more")
+	check(layouts.size() >= 390 and modes.size() == layer.Fault.size(), "four hundred bursts vary their layouts and sample every fault")
+	check(short_holds > 0 and long_holds > 0 and independent_changes > 0 and growing_trails > 0,
+		"individual faults hang or cut short and paste trails grow in place")
+
+
 func _map_and_loading_signal() -> void:
 	var signal_layer = app.display_signal
 	save.data.unlocked = 28
@@ -131,9 +178,12 @@ func _entry_incidents() -> void:
 				await process_frame
 			await _until(func(): return fault.serial == 2, "the next decoder burst also corrupts a row")
 			check(not app.decoder_readable() and level.board_view.input_enabled, "input stays live during damage")
-			await create_timer(0.5).timeout
 			var material: ShaderMaterial = app.display_signal.decoder
-			check(float(material.get_shader_parameter("opacity")) <= 0.45 and material.get_shader_parameter("packet_index") == 0.0,
+			var regions: PackedVector4Array = material.get_shader_parameter("regions")
+			var motions: PackedVector4Array = material.get_shader_parameter("motions")
+			await create_timer(0.5).timeout
+			check(float(material.get_shader_parameter("opacity")) <= 0.45 and material.get_shader_parameter("regions") == regions
+					and material.get_shader_parameter("motions") == motions,
 				"Reduce flashing uses a translucent stationary packet pattern")
 			await create_timer(2.0).timeout
 			check(app.decoder_readable() and not app.display_signal.output.visible, "the decoder releases the whole display")
